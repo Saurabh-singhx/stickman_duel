@@ -40,8 +40,9 @@ export class CrackPool {
     slot.life = life;
   }
 
-  /** Updates and draws all active floor cracks. */
-  public updateAndDraw(g: Graphics, color: number, dtScale = 1): void {
+  /** Updates and draws all active floor cracks. Returns true if any crack was drawn. */
+  public updateAndDraw(g: Graphics, color: number, dtScale = 1): boolean {
+    let drew = false;
     for (const c of this.cracks) {
       if (!c.active) continue;
       c.age += dtScale;
@@ -49,6 +50,7 @@ export class CrackPool {
         c.active = false;
         continue;
       }
+      drew = true;
       const alpha = Math.min(1, (c.life - c.age) / 60) * 0.72;
       const s = c.scale;
       g.moveTo(c.x - 26 * s, c.y + 1)
@@ -63,6 +65,12 @@ export class CrackPool {
         .lineTo(c.x + 18 * s, c.y + 11 * s)
         .stroke({ color, width: 1.5, alpha: alpha * 0.8 });
     }
+    return drew;
+  }
+
+  /** Returns true if any floor cracks are currently active. */
+  public hasActive(): boolean {
+    return this.cracks.some((c) => c.active);
   }
 
   /** Clears all floor cracks. */

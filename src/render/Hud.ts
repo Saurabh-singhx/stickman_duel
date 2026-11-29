@@ -22,7 +22,18 @@ export class HudView {
   private readonly p1ComboEl: HTMLDivElement;
   private readonly p2ComboEl: HTMLDivElement;
   private readonly netBadgeEl: HTMLDivElement;
+  private readonly p1NameTextEl: HTMLSpanElement;
+  private readonly p2NameTextEl: HTMLSpanElement;
   private bannerTimer = 0;
+  private lastP1Label = '';
+  private lastP2Label = '';
+  private lastP1Score = -1;
+  private lastP2Score = -1;
+  private lastRoundsToWin = -1;
+  private lastTimerText = '';
+  private lastP1Combo = '';
+  private lastP2Combo = '';
+  private lastNetText: string | null | undefined = undefined;
 
   constructor(uiRoot: HTMLElement) {
     this.root = document.createElement('div');
@@ -37,8 +48,10 @@ export class HudView {
     const p1Box = document.createElement('div');
     this.p1NameEl = document.createElement('div');
     this.p1NameEl.style.cssText = 'display:flex;justify-content:space-between;font-size:13px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;margin-bottom:5px;text-shadow:0 1px 4px rgba(0,0,0,0.65);';
+    this.p1NameTextEl = document.createElement('span');
     this.p1Pips = document.createElement('div');
     this.p1Pips.style.cssText = 'display:flex;gap:6px;align-items:center;';
+    this.p1NameEl.append(this.p1NameTextEl, this.p1Pips);
     const p1HpBar = this.makeBar('#1d1b18', 14);
     this.p1HpFill = this.makeFill('#f5f2e9');
     p1HpBar.appendChild(this.p1HpFill);
@@ -69,8 +82,10 @@ export class HudView {
     const p2Box = document.createElement('div');
     this.p2NameEl = document.createElement('div');
     this.p2NameEl.style.cssText = 'display:flex;justify-content:space-between;flex-direction:row-reverse;font-size:13px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;margin-bottom:5px;text-shadow:0 1px 4px rgba(0,0,0,0.65);';
+    this.p2NameTextEl = document.createElement('span');
     this.p2Pips = document.createElement('div');
     this.p2Pips.style.cssText = 'display:flex;gap:6px;align-items:center;';
+    this.p2NameEl.append(this.p2NameTextEl, this.p2Pips);
     const p2HpBar = this.makeBar('#1d1b18', 14);
     this.p2HpFill = this.makeFill('#d9483b');
     this.p2HpFill.style.marginLeft = 'auto';
@@ -131,6 +146,8 @@ export class HudView {
 
   /** Shows or hides the online latency/delay badge. */
   public setNetInfo(text: string | null): void {
+    if (text === this.lastNetText) return;
+    this.lastNetText = text;
     if (text === null) {
       this.netBadgeEl.style.display = 'none';
     } else {
@@ -145,17 +162,27 @@ export class HudView {
     const c0 = CHARACTERS[f0.charId];
     const c1 = CHARACTERS[f1.charId];
 
-    this.p1NameEl.textContent = '';
-    const n1 = document.createElement('span');
-    n1.textContent = c0.name;
-    this.renderPips(this.p1Pips, state.scores[0], state.config.roundsToWin);
-    this.p1NameEl.append(n1, this.p1Pips);
+    const p1Label = c0.name;
+    if (p1Label !== this.lastP1Label) {
+      this.lastP1Label = p1Label;
+      this.p1NameTextEl.textContent = p1Label;
+    }
+    const p2Label = p2LabelOverride ?? c1.name;
+    if (p2Label !== this.lastP2Label) {
+      this.lastP2Label = p2Label;
+      this.p2NameTextEl.textContent = p2Label;
+    }
 
-    this.p2NameEl.textContent = '';
-    const n2 = document.createElement('span');
-    n2.textContent = p2LabelOverride ?? c1.name;
-    this.renderPips(this.p2Pips, state.scores[1], state.config.roundsToWin);
-    this.p2NameEl.append(n2, this.p2Pips);
+    const roundsToWin = state.config.roundsToWin;
+    if (state.scores[0] !== this.lastP1Score || roundsToWin !== this.lastRoundsToWin) {
+      this.lastP1Score = state.scores[0];
+      this.renderPips(this.p1Pips, state.scores[0], roundsToWin);
+    }
+    if (state.scores[1] !== this.lastP2Score || roundsToWin !== this.lastRoundsToWin) {
+      this.lastP2Score = state.scores[1];
+      this.renderPips(this.p2Pips, state.scores[1], roundsToWin);
+    }
+    this.lastRoundsToWin = roundsToWin;
 
     this.p1HpFill.style.width = `${Math.max(0, (f0.hp / f0.maxHp) * 100)}%`;
     this.p2HpFill.style.width = `${Math.max(0, (f1.hp / f1.maxHp) * 100)}%`;
@@ -166,27 +193,38 @@ export class HudView {
     this.p2SpecialFill.style.width = `${Math.max(0, f1.specialMeter)}%`;
     this.p2SpecialFill.style.background = f1.specialMeter >= 100 ? '#ffd54f' : '#38bdf8';
 
-    if (state.config.trainingMode || state.config.roundTimerFrames <= 0) {
-      this.timerEl.textContent = '∞';
-    } else {
-      const secs = Math.ceil(state.roundTimer / 60);
-      this.timerEl.textContent = String(secs).padStart(2, '0');
+    const timerText =
+      state.config.trainingMode || state.config.roundTimerFrames <= 0
+        ? '∞'
+        : String(Math.ceil(state.roundTimer / 60)).padStart(2, '0');
+    if (timerText !== this.lastTimerText) {
+      this.lastTimerText = timerText;
+      this.timerEl.textContent = timerText;
     }
 
-    this.p1ComboEl.textContent =
+    const p1ComboText =
       f0.specialMeter >= 100
         ? (navigator.maxTouchPoints > 0 ? 'SPECIAL READY' : 'SPECIAL READY [E]!')
         : f0.counterWindow > 0
-        ? 'COUNTER READY!'
-        : f0.comboCount >= 2
-          ? `${f0.comboCount} HIT COMBO`
-          : '';
-    this.p2ComboEl.textContent =
+          ? 'COUNTER READY!'
+          : f0.comboCount >= 2
+            ? `${f0.comboCount} HIT COMBO`
+            : '';
+    if (p1ComboText !== this.lastP1Combo) {
+      this.lastP1Combo = p1ComboText;
+      this.p1ComboEl.textContent = p1ComboText;
+    }
+
+    const p2ComboText =
       f1.counterWindow > 0
         ? 'COUNTER READY!'
         : f1.comboCount >= 2
           ? `${f1.comboCount} HIT COMBO`
           : '';
+    if (p2ComboText !== this.lastP2Combo) {
+      this.lastP2Combo = p2ComboText;
+      this.p2ComboEl.textContent = p2ComboText;
+    }
 
     if (this.bannerTimer > 0) {
       this.bannerTimer -= 1;

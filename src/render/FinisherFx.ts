@@ -141,20 +141,22 @@ export class FinisherFx {
     slot.life = life;
   }
 
-  /** Draws backdrop atmosphere (night storm sky, distant lightning glow, rain) behind fighters. */
+  /** Draws backdrop atmosphere (night storm sky, distant lightning glow, rain) behind fighters. Returns true if anything was drawn. */
   public drawBackdropOverlay(
     g: Graphics,
     state: GameState,
     lowQuality: boolean,
     reduceFlashing: boolean,
     dtScale: number,
-  ): void {
+  ): boolean {
     const finId: FinisherId | null = state.phase === 'finisher' ? state.activeFinisherId : null;
     const spec = finId ? FINISHERS[finId] : null;
     const targetStorm = spec && spec.nightStormBackdrop ? 1 : 0;
     this.stormAlpha += (targetStorm - this.stormAlpha) * (1 - Math.pow(targetStorm > 0 ? 0.92 : 0.86, Math.max(0, dtScale)));
 
+    let drew = false;
     if (this.stormAlpha > 0.01) {
+      drew = true;
       // Deep stormy night sky tint over the stage (covers wide aspect ratios & camera pan)
       g.rect(-2000, -1000, 5280, 3000).fill({ color: 0x0b1021, alpha: this.stormAlpha * 0.78 });
 
@@ -210,6 +212,7 @@ export class FinisherFx {
 
     // Eclipse Iaijutsu dark contrast vignette + glowing solar eclipse disc in the sky
     if (spec && spec.theme === 'eclipse') {
+      drew = true;
       const darkA = reduceFlashing ? 0.48 : 0.74;
       g.rect(-2000, -1000, 5280, 3000).fill({ color: 0x090807, alpha: darkA });
       const sunX = 640;
@@ -218,6 +221,7 @@ export class FinisherFx {
       g.circle(sunX, sunY, 58).stroke({ color: 0xfff8dc, width: 4, alpha: 0.85 });
       g.circle(sunX, sunY, 54).fill({ color: 0x050506, alpha: 0.96 });
     }
+    return drew;
   }
 
   /** Draws foreground finisher cut lines (Judgment Cut, Eclipse beam, Deathblow cross). */

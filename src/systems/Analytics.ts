@@ -1,4 +1,3 @@
-import posthog from 'posthog-js';
 import type { StageId } from '../data/stages';
 import type { RoomStatus } from '../net/WebRtcTransport';
 import type { MenuAction } from '../ui/Menus';
@@ -22,6 +21,7 @@ const DEFAULT_POSTHOG_HOST = 'https://us.i.posthog.com';
 
 let activeClient: AnalyticsClient | null = null;
 let initialized = false;
+let pendingEvents: Array<{ event: string; properties?: Record<string, AnalyticsPrimitive> }> = [];
 
 /** Removes undefined values so event payloads stay clean and strictly typed. */
 function sanitizeProperties(
@@ -59,18 +59,31 @@ export function initAnalytics(options: AnalyticsInitOptions = {}): boolean {
   if (typeof window === 'undefined') return false;
 
   const host = (options.host ?? import.meta.env.VITE_POSTHOG_HOST ?? DEFAULT_POSTHOG_HOST).trim();
-  posthog.init(key, {
-    api_host: host || DEFAULT_POSTHOG_HOST,
-    autocapture: false,
-    disable_session_recording: true,
-    capture_pageview: true,
-    capture_pageleave: true,
-    persistence: 'localStorage',
-  });
-  posthog.register({ game: GAME_ID });
-
-  activeClient = posthog;
   initialized = true;
+  // Defer analytics chunk download & initialization past first paint.
+  setTimeout(() => {
+    void import('posthog-js')
+      .then(({ default: posthog }) => {
+        if (!initialized || activeClient) return;
+        posthog.init(key, {
+          api_host: host || DEFAULT_POSTHOG_HOST,
+          autocapture: false,
+          disable_session_recording: true,
+          capture_pageview: true,
+          capture_pageleave: true,
+          persistence: 'localStorage',
+        });
+        posthog.register({ game: GAME_ID });
+        activeClient = posthog;
+        for (const item of pendingEvents) {
+          posthog.capture(item.event, item.properties);
+        }
+        pendingEvents = [];
+      })
+      .catch(() => {
+        pendingEvents = [];
+      });
+  }, 0);
   return true;
 }
 
@@ -78,12 +91,20 @@ export function initAnalytics(options: AnalyticsInitOptions = {}): boolean {
 export function resetAnalyticsForTests(): void {
   activeClient = null;
   initialized = false;
+  pendingEvents = [];
 }
 
 /** Emits a named analytics event when analytics is active. */
 export function trackEvent(event: string, properties?: AnalyticsProperties): void {
-  if (!activeClient) return;
-  activeClient.capture(event, sanitizeProperties(properties));
+  if (!initialized) return;
+  const clean = sanitizeProperties(properties);
+  if (!activeClient) {
+    if (pendingEvents.length < 32) {
+      pendingEvents.push({ event, properties: clean });
+    }
+    return;
+  }
+  activeClient.capture(event, clean);
 }
 
 export interface ModeStartedPayload {

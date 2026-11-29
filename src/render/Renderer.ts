@@ -3,7 +3,7 @@ import { BALANCE } from '../data/balance';
 import { CHARACTERS, type CharacterId } from '../data/characters';
 import { FINISHERS } from '../data/finishers';
 import { getAerialLasersLiftPx, PLAYER_SPECIALS } from '../data/specials';
-import { STAGES } from '../data/stages';
+import { STAGES, type StageId } from '../data/stages';
 import { fromFp, lerpFpToPx } from '../sim/Fixed';
 import type { GameState, SimEvent } from '../sim/State';
 import { CameraFx } from './CameraFx';
@@ -37,7 +37,11 @@ export class Renderer {
   public totalDisposedScenes = 0;
 
   private worldContainer: Container | null = null;
-  private stageGfx: Graphics | null = null;
+  private stageContainer: Container | null = null;
+  private stageStaticGfx: Graphics | null = null;
+  private stageOrbGfx: Graphics | null = null;
+  private stageFarGfx: Graphics | null = null;
+  private stageMidGfx: Graphics | null = null;
   private stormBackGfx: Graphics | null = null;
   private cracksGfx: Graphics | null = null;
   private hazardsGfx: Graphics | null = null;
@@ -47,6 +51,11 @@ export class Renderer {
   private flashGfx: Graphics | null = null;
 
   private readonly stageView = new StageView();
+  private renderedStageId: StageId | null = null;
+  private wasStormDrawn = false;
+  private wasCracksDrawn = false;
+  private wasHazardsDrawn = false;
+  private wasFlashDrawn = false;
   private fighterViews: [FighterView, FighterView] = [
     new FighterView('hero'),
     new FighterView('swordsman'),
@@ -67,14 +76,16 @@ export class Renderer {
     this.app = new Application();
   }
 
-  /** Initializes PixiJS Application with capped pixel ratio (max 2). */
+  /** Initializes PixiJS Application with capped pixel ratio. */
   public async init(host: HTMLElement): Promise<void> {
     if (this.initialized) return;
+    const isTouch = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
+    const maxDpr = isTouch ? 1.5 : 2;
     await this.app.init({
       resizeTo: host,
-      antialias: true,
+      antialias: !isTouch,
       backgroundColor: 0x141311,
-      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      resolution: Math.min(window.devicePixelRatio || 1, maxDpr),
       autoDensity: true,
       preference: 'webgl',
     });
@@ -94,7 +105,17 @@ export class Renderer {
     this.fighterViews = [new FighterView(p1Char), new FighterView(p2Char)];
 
     this.worldContainer = new Container();
-    this.stageGfx = new Graphics();
+    this.stageContainer = new Container();
+    this.stageStaticGfx = new Graphics();
+    this.stageOrbGfx = new Graphics();
+    this.stageFarGfx = new Graphics();
+    this.stageMidGfx = new Graphics();
+    this.stageContainer.addChild(
+      this.stageStaticGfx,
+      this.stageOrbGfx,
+      this.stageFarGfx,
+      this.stageMidGfx,
+    );
     this.stormBackGfx = new Graphics();
     this.cracksGfx = new Graphics();
     this.hazardsGfx = new Graphics();
@@ -104,7 +125,7 @@ export class Renderer {
     this.flashGfx = new Graphics();
 
     this.worldContainer.addChild(
-      this.stageGfx,
+      this.stageContainer,
       this.stormBackGfx,
       this.cracksGfx,
       this.hazardsGfx,
@@ -114,6 +135,12 @@ export class Renderer {
     );
     this.app.stage.addChild(this.worldContainer, this.flashGfx);
     this.activeSceneContainers += 1;
+
+    this.renderedStageId = null;
+    this.wasStormDrawn = false;
+    this.wasCracksDrawn = false;
+    this.wasHazardsDrawn = false;
+    this.wasFlashDrawn = false;
 
     this.slashes.clear();
     this.particles.clear();
@@ -138,7 +165,12 @@ export class Renderer {
       this.flashGfx.destroy();
       this.flashGfx = null;
     }
-    this.stageGfx = null;
+    this.stageContainer = null;
+    this.stageStaticGfx = null;
+    this.stageOrbGfx = null;
+    this.stageFarGfx = null;
+    this.stageMidGfx = null;
+    this.renderedStageId = null;
     this.stormBackGfx = null;
     this.cracksGfx = null;
     this.hazardsGfx = null;
@@ -408,7 +440,18 @@ export class Renderer {
     alpha: number,
     opts: RenderOptions,
   ): void {
-    if (!this.worldContainer || !this.stageGfx || !this.cracksGfx || !this.hazardsGfx || !this.fightersGfx || !this.fxGfx || !this.flashGfx) {
+    if (
+      !this.worldContainer ||
+      !this.stageStaticGfx ||
+      !this.stageOrbGfx ||
+      !this.stageFarGfx ||
+      !this.stageMidGfx ||
+      !this.cracksGfx ||
+      !this.hazardsGfx ||
+      !this.fightersGfx ||
+      !this.fxGfx ||
+      !this.flashGfx
+    ) {
       return;
     }
 
@@ -417,7 +460,8 @@ export class Renderer {
       return;
     }
 
-    this.stageView.setStage(currState.config.stageId);
+    const stageId = currState.config.stageId;
+    this.stageView.setStage(stageId);
 
     const p1x = lerpFpToPx(prevState.fighters[0].x, currState.fighters[0].x, alpha);
     let p1y = lerpFpToPx(prevState.fighters[0].y, currState.fighters[0].y, alpha);
@@ -454,28 +498,63 @@ export class Renderer {
     );
 
     const dtScale = this.camera.slowMoFactor;
-    const stageSpec = STAGES[currState.config.stageId];
+    const stageSpec = STAGES[stageId];
 
-    this.stageGfx.clear();
-    this.stageView.drawBackdrop(this.stageGfx, this.camera.x);
+    // Rebuild static stage backdrop geometry only when stage changes; update parallax via x offsets
+    if (this.renderedStageId !== stageId) {
+      this.stageStaticGfx.clear();
+      this.stageOrbGfx.clear();
+      this.stageFarGfx.clear();
+      this.stageMidGfx.clear();
+      this.stageView.drawBackdropLayers({
+        staticG: this.stageStaticGfx,
+        orbG: this.stageOrbGfx,
+        farG: this.stageFarGfx,
+        midG: this.stageMidGfx,
+      });
+      this.renderedStageId = stageId;
+    }
+    this.stageView.updateParallax(
+      { orbG: this.stageOrbGfx, farG: this.stageFarGfx, midG: this.stageMidGfx },
+      this.camera.x,
+    );
+
     if (this.stormBackGfx) {
-      this.stormBackGfx.clear();
-      this.finisherFx.drawBackdropOverlay(this.stormBackGfx, currState, opts.quality === 'low', opts.reduceFlashing, dtScale);
-      this.specialFx.drawSpecialBackdrop(this.stormBackGfx, currState.activeSpecial, opts.reduceFlashing);
+      const hasStormOrSpecial = isFinisher || currState.activeSpecial !== null;
+      if (hasStormOrSpecial || this.wasStormDrawn) {
+        this.stormBackGfx.clear();
+        const drewStorm = this.finisherFx.drawBackdropOverlay(
+          this.stormBackGfx,
+          currState,
+          opts.quality === 'low',
+          opts.reduceFlashing,
+          dtScale,
+        );
+        this.specialFx.drawSpecialBackdrop(this.stormBackGfx, currState.activeSpecial, opts.reduceFlashing);
+        this.wasStormDrawn = drewStorm || currState.activeSpecial !== null;
+      }
     }
 
-    this.cracksGfx.clear();
-    this.cracks.updateAndDraw(this.cracksGfx, stageSpec.floorLineColor, dtScale);
+    if (this.wasCracksDrawn || this.cracks.hasActive()) {
+      this.cracksGfx.clear();
+      this.wasCracksDrawn = this.cracks.updateAndDraw(this.cracksGfx, stageSpec.floorLineColor, dtScale);
+    }
 
-    this.hazardsGfx.clear();
-    this.stageView.drawHazards(this.hazardsGfx, currState.hazards, opts.colorblindTelegraph);
-    this.specialFx.drawBossSpecials(
-      this.hazardsGfx,
-      currState.bossSpecials,
-      opts.colorblindTelegraph,
-      opts.quality === 'low',
-      currState.fighters,
-    );
+    const hasHazardsOrBoss = currState.hazards.length > 0 || currState.bossSpecials.length > 0;
+    if (hasHazardsOrBoss || this.wasHazardsDrawn) {
+      this.hazardsGfx.clear();
+      if (hasHazardsOrBoss) {
+        this.stageView.drawHazards(this.hazardsGfx, currState.hazards, opts.colorblindTelegraph);
+        this.specialFx.drawBossSpecials(
+          this.hazardsGfx,
+          currState.bossSpecials,
+          opts.colorblindTelegraph,
+          opts.quality === 'low',
+          currState.fighters,
+        );
+      }
+      this.wasHazardsDrawn = hasHazardsOrBoss;
+    }
 
     const basePoseCtx = currState.activeSpecial
       ? { specialId: currState.activeSpecial.specialId, specialFrame: currState.activeSpecial.frame }
@@ -531,12 +610,16 @@ export class Renderer {
     this.specialFx.drawPlayerSpecialForeground(this.fxGfx, currState, opts.quality === 'low', attackerHand);
     this.debugGfx?.clear();
 
-    this.flashGfx.clear();
     if (this.camera.flashAlpha > 0.01) {
+      this.flashGfx.clear();
       this.flashGfx.rect(0, 0, viewW, viewH).fill({
         color: this.camera.flashColor,
         alpha: this.camera.flashAlpha,
       });
+      this.wasFlashDrawn = true;
+    } else if (this.wasFlashDrawn) {
+      this.flashGfx.clear();
+      this.wasFlashDrawn = false;
     }
   }
 

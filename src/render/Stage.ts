@@ -4,6 +4,13 @@ import { STAGES, type StageId } from '../data/stages';
 import { fromFp } from '../sim/Fixed';
 import type { HazardSlab } from '../sim/State';
 
+export interface StageBackdropLayers {
+  readonly staticG: Graphics;
+  readonly orbG: Graphics;
+  readonly farG: Graphics;
+  readonly midG: Graphics;
+}
+
 /**
  * Renders the minimal cinematic stage backdrop, parallax silhouettes, horizon fog,
  * soft floor line, and bursting coffin-shaped stone slabs.
@@ -16,51 +23,44 @@ export class StageView {
     this.stageId = stageId;
   }
 
-  /** Draws sky, parallax layers, horizon fog, and floor line onto the stage Graphics. */
+  /** Draws static sky, horizon fog, floor, and un-offset parallax layers once per stage change. */
+  public drawBackdropLayers(layers: StageBackdropLayers): void {
+    this.drawSkyAndFloor(layers.staticG);
+    this.drawOrb(layers.orbG, 0);
+    this.drawFarSilhouettes(layers.farG, 0);
+    this.drawMidSilhouettes(layers.midG, 0);
+  }
+
+  /** Updates cached parallax layer positions without re-triangulating backdrop geometry. */
+  public updateParallax(layers: Pick<StageBackdropLayers, 'orbG' | 'farG' | 'midG'>, camX: number): void {
+    const parallaxFar = (camX - 640) * -0.14;
+    const parallaxMid = (camX - 640) * -0.28;
+    layers.orbG.x = parallaxFar * 0.4;
+    layers.farG.x = parallaxFar;
+    layers.midG.x = parallaxMid;
+  }
+
+  /** Draws sky, parallax layers, horizon fog, and floor line onto a single Graphics instance. */
   public drawBackdrop(g: Graphics, camX: number): void {
+    const parallaxFar = (camX - 640) * -0.14;
+    const parallaxMid = (camX - 640) * -0.28;
+    this.drawSkyAndFloor(g);
+    this.drawOrb(g, parallaxFar * 0.4);
+    this.drawFarSilhouettes(g, parallaxFar);
+    this.drawMidSilhouettes(g, parallaxMid);
+  }
+
+  private drawSkyAndFloor(g: Graphics): void {
     const spec = STAGES[this.stageId];
     const w = BALANCE.STAGE_WIDTH_PX;
     const h = 720;
     const floorY = BALANCE.FLOOR_Y_PX;
-    const parallaxFar = (camX - 640) * -0.14;
-    const parallaxMid = (camX - 640) * -0.28;
 
     // Smooth multi-band atmospheric sky gradient (covers ultrawide aspect ratios & camera pan)
     g.rect(-2000, -1000, w + 4000, floorY + 1000).fill(spec.skyTop);
     for (let b = 0; b < 6; b += 1) {
       const bandH = 380 - b * 55;
       g.rect(-2000, floorY - bandH, w + 4000, bandH).fill({ color: spec.skyBottom, alpha: 0.14 });
-    }
-
-    // Distant moon / sun disc for cinematic depth
-    const orbX = 640 + parallaxFar * 0.4;
-    const orbY = 170;
-    const orbRadius = this.stageId === 'night_rooftop' ? 54 : 78;
-    g.circle(orbX, orbY, orbRadius * 1.45).fill({ color: spec.horizonFog, alpha: 0.16 });
-    g.circle(orbX, orbY, orbRadius).fill({ color: spec.horizonFog, alpha: 0.34 });
-
-    // Far parallax silhouettes (monoliths / dunes / ruined pillars / spires)
-    const farCount = 7;
-    for (let i = -1; i <= farCount; i += 1) {
-      const bx = i * 220 + parallaxFar;
-      const bw = 90 + ((i * 37) & 63);
-      const bh = 90 + ((i * 53) & 127);
-      if (this.stageId === 'dusk_desert') {
-        g.poly([bx - 80, floorY, bx + bw * 0.5, floorY - bh * 0.65, bx + bw + 90, floorY]).fill({
-          color: spec.silhouetteFar,
-          alpha: 0.45,
-        });
-      } else {
-        g.rect(bx, floorY - bh, bw * 0.55, bh).fill({ color: spec.silhouetteFar, alpha: 0.36 });
-      }
-    }
-
-    // Mid parallax architectural silhouettes
-    for (let i = -1; i <= 6; i += 1) {
-      const mx = i * 260 + 60 + parallaxMid;
-      const mh = 55 + ((i * 71) & 95);
-      const mw = this.stageId === 'ruined_hall' ? 42 : 28;
-      g.rect(mx, floorY - mh, mw, mh).fill({ color: spec.silhouetteMid, alpha: 0.32 });
     }
 
     // Soft horizon fog band
@@ -77,6 +77,45 @@ export class StageView {
       width: 2.5,
       alpha: 0.68,
     });
+  }
+
+  private drawOrb(g: Graphics, offsetX: number): void {
+    const spec = STAGES[this.stageId];
+    const orbX = 640 + offsetX;
+    const orbY = 170;
+    const orbRadius = this.stageId === 'night_rooftop' ? 54 : 78;
+    g.circle(orbX, orbY, orbRadius * 1.45).fill({ color: spec.horizonFog, alpha: 0.16 });
+    g.circle(orbX, orbY, orbRadius).fill({ color: spec.horizonFog, alpha: 0.34 });
+  }
+
+  private drawFarSilhouettes(g: Graphics, offsetX: number): void {
+    const spec = STAGES[this.stageId];
+    const floorY = BALANCE.FLOOR_Y_PX;
+    const farCount = 7;
+    for (let i = -1; i <= farCount; i += 1) {
+      const bx = i * 220 + offsetX;
+      const bw = 90 + ((i * 37) & 63);
+      const bh = 90 + ((i * 53) & 127);
+      if (this.stageId === 'dusk_desert') {
+        g.poly([bx - 80, floorY, bx + bw * 0.5, floorY - bh * 0.65, bx + bw + 90, floorY]).fill({
+          color: spec.silhouetteFar,
+          alpha: 0.45,
+        });
+      } else {
+        g.rect(bx, floorY - bh, bw * 0.55, bh).fill({ color: spec.silhouetteFar, alpha: 0.36 });
+      }
+    }
+  }
+
+  private drawMidSilhouettes(g: Graphics, offsetX: number): void {
+    const spec = STAGES[this.stageId];
+    const floorY = BALANCE.FLOOR_Y_PX;
+    for (let i = -1; i <= 6; i += 1) {
+      const mx = i * 260 + 60 + offsetX;
+      const mh = 55 + ((i * 71) & 95);
+      const mw = this.stageId === 'ruined_hall' ? 42 : 28;
+      g.rect(mx, floorY - mh, mw, mh).fill({ color: spec.silhouetteMid, alpha: 0.32 });
+    }
   }
 
   /** Draws all active coffin-shaped stone slabs (telegraph cracks + bursting monoliths). */

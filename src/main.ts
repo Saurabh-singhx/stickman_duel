@@ -21,8 +21,8 @@ import { WebRtcTransport } from './net/WebRtcTransport';
 import { GhostStore } from './replay/GhostStore';
 import { decodeReplayCode, encodeReplayCode, type ReplayRecording } from './replay/Recorder';
 import { HudView } from './render/Hud';
-import { Renderer } from './render/Renderer';
-import { createInitialState, step } from './sim/Sim';
+import type { Renderer } from './render/Renderer';
+import { createInitialState } from './sim/Sim';
 import { hashState } from './sim/Snapshot';
 import type { GameState } from './sim/State';
 import { getDailyChallenge, loadProgress, saveProgress } from './systems/Progress';
@@ -77,8 +77,20 @@ async function bootstrap(): Promise<void> {
 
   initAnalytics();
   let settings: UserSettings = loadSettings();
-  const renderer = new Renderer();
-  await renderer.init(canvasHost);
+  let renderer: Renderer | null = null;
+  let rendererPromise: Promise<Renderer> | null = null;
+  const ensureRenderer = (): Promise<Renderer> => {
+    if (renderer) return Promise.resolve(renderer);
+    if (!rendererPromise) {
+      rendererPromise = import('./render/Renderer').then(async ({ Renderer: RendererCtor }) => {
+        const instance = new RendererCtor();
+        await instance.init(canvasHost);
+        renderer = instance;
+        return instance;
+      });
+    }
+    return rendererPromise;
+  };
 
   const audio = new AudioEngine();
   audio.setVolumes(settings.volumes);
@@ -109,6 +121,30 @@ async function bootstrap(): Promise<void> {
   let matchStartMs = 0;
   let customPreviewState: GameState | null = null;
   let orientationGuard: OrientationGuard | null = null;
+  let animationLab: AnimationLab | null = null;
+  let rafId: number | null = null;
+  let lastTime = performance.now();
+
+  const shouldRunLoop = (): boolean => {
+    if (document.hidden) return false;
+    if (orientationGuard?.isPortraitBlocked()) return false;
+    if (animationLab) return true;
+    if (customPreviewState) return true;
+    return mode !== null && !paused;
+  };
+
+  const renderIdleBackdrop = (): void => {
+    if (!renderer || mode || customPreviewState || animationLab) return;
+    if (orientationGuard?.isPortraitBlocked() || document.hidden) return;
+    renderer.render(menuDemoState, menuDemoState, 1, toRenderOptions(settings));
+  };
+
+  const ensureLoopRunning = (): void => {
+    if (rafId === null && shouldRunLoop()) {
+      lastTime = performance.now();
+      rafId = requestAnimationFrame(loop);
+    }
+  };
 
   const isTouchControlVisible = () =>
     settings.touchMode === 'on' ||
@@ -194,7 +230,6 @@ async function bootstrap(): Promise<void> {
       stageId: st.config.stageId,
       touchDevice: isMobileTouchDevice(),
     });
-    renderer.mountScene(st.config.p1Char, st.config.p2Char);
     menus.setVisible(false);
     setCombatCapture(true);
     pauseView.setVisible(false);
@@ -211,6 +246,19 @@ async function bootstrap(): Promise<void> {
     music.start(st.config.stageId, st.config.seed);
 
     debugOverlay.setVisible(nextMode.id === 'training' && navigator.maxTouchPoints === 0);
+
+    if (renderer) {
+      renderer.mountScene(st.config.p1Char, st.config.p2Char);
+      lastTime = performance.now();
+      ensureLoopRunning();
+    } else {
+      void ensureRenderer().then((r) => {
+        if (mode !== nextMode) return;
+        r.mountScene(st.config.p1Char, st.config.p2Char);
+        lastTime = performance.now();
+        ensureLoopRunning();
+      });
+    }
   };
 
   const returnToMenu = () => {
@@ -228,6 +276,7 @@ async function bootstrap(): Promise<void> {
     pauseView.setVisible(false);
     resultsView.hide();
     menus.setVisible(true);
+    renderIdleBackdrop();
   };
 
   const handleMenuAction = (action: MenuAction) => {
@@ -378,6 +427,7 @@ async function bootstrap(): Promise<void> {
 
   const menus = new MenuView(uiRoot, handleMenuAction, (stageId) => {
     menuDemoState = { ...menuDemoState, config: { ...menuDemoState.config, stageId } };
+    renderIdleBackdrop();
   });
 
   const settingsView = new SettingsView(
@@ -411,6 +461,8 @@ async function bootstrap(): Promise<void> {
       audio.setPaused(false);
       setCombatCapture(true);
       syncCombatGuide(mode);
+      lastTime = performance.now();
+      ensureLoopRunning();
     },
     onRestart: () => handleMenuAction(lastAction),
     onSettings: () => settingsView.setVisible(true, settings),
@@ -474,24 +526,62 @@ async function bootstrap(): Promise<void> {
         setCombatCapture(true);
         syncCombatGuide(mode);
       }
-      requestAnimationFrame(() => renderer.app.resize());
+      if (!portrait) {
+        if (renderer) {
+          requestAnimationFrame(() => {
+            renderer?.app.resize();
+            if (!mode && !customPreviewState && !animationLab) {
+              renderIdleBackdrop();
+            } else {
+              lastTime = performance.now();
+              ensureLoopRunning();
+            }
+          });
+        } else {
+          void ensureRenderer().then((r) => {
+            r.app.resize();
+            if (!mode && !customPreviewState && !animationLab) {
+              renderIdleBackdrop();
+            } else {
+              lastTime = performance.now();
+              ensureLoopRunning();
+            }
+          });
+        }
+      }
     },
     onFullscreenChange: (active) => {
       input.touch.setFullscreenState(active);
-      requestAnimationFrame(() => renderer.app.resize());
+      requestAnimationFrame(() => {
+        renderer?.app.resize();
+        if (!mode && !customPreviewState && !animationLab) {
+          renderIdleBackdrop();
+        }
+      });
     },
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) input.touch.onPause();
+    if (document.hidden) {
+      input.touch.onPause();
+    } else if (shouldRunLoop()) {
+      lastTime = performance.now();
+      ensureLoopRunning();
+    }
+  });
+  window.addEventListener('resize', () => {
+    if (!mode && !customPreviewState && !animationLab && renderer && !(orientationGuard?.isPortraitBlocked() ?? false)) {
+      renderer.app.resize();
+      renderIdleBackdrop();
+    }
   });
 
   const urlParams = new URLSearchParams(window.location.search);
   const isLabMode = import.meta.env.DEV && (urlParams.get('lab') === '1' || urlParams.get('lab') === 'true');
   const labHideUi = urlParams.get('hideUi') === '1';
-  let animationLab: AnimationLab | null = null;
 
   const ensureLab = async (): Promise<void> => {
     if (!import.meta.env.DEV || animationLab) return;
+    const activeRenderer = await ensureRenderer();
     const { AnimationLab: LabCtor } = await import('./debug/AnimationLab');
     if (animationLab) return;
     mode?.dispose();
@@ -507,10 +597,12 @@ async function bootstrap(): Promise<void> {
     combatGuide.setVisible(false);
     subStatusEl.style.display = 'none';
     hud.setVisible(!labHideUi);
-    animationLab = new LabCtor(uiRoot, renderer, hud, debugOverlay, sfx, labHideUi);
+    animationLab = new LabCtor(uiRoot, activeRenderer, hud, debugOverlay, sfx, labHideUi);
     if (window.__DUSKBLADE__) {
       window.__DUSKBLADE__.lab = animationLab.getBridgeApi();
     }
+    lastTime = performance.now();
+    ensureLoopRunning();
   };
 
   // Global hotkeys (ESC pause, F1 debug overlay, F2/F3 frame step, F4/F5 training dummy)
@@ -553,8 +645,8 @@ async function bootstrap(): Promise<void> {
     getState: () => animationLab?.getCurrentState() ?? customPreviewState ?? mode?.getState() ?? menuDemoState,
     getHash: () => hashState(animationLab?.getCurrentState() ?? customPreviewState ?? mode?.getState() ?? menuDemoState),
     getSceneMetrics: () => ({
-      active: renderer.activeSceneContainers,
-      disposed: renderer.totalDisposedScenes,
+      active: renderer?.activeSceneContainers ?? 0,
+      disposed: renderer?.totalDisposedScenes ?? 0,
     }),
     startAction: (action: MenuAction) => handleMenuAction(action),
     setCustomState: (st: GameState) => {
@@ -566,14 +658,25 @@ async function bootstrap(): Promise<void> {
       combatGuide.setVisible(false);
       subStatusEl.style.display = 'none';
       debugOverlay.setVisible(false);
-      renderer.mountScene(st.config.p1Char, st.config.p2Char);
-      renderer.handleEvents(st.events, st, toRenderOptions(settings));
       hud.update(st);
+      const apply = (r: Renderer) => {
+        if (customPreviewState !== st) return;
+        const opts = toRenderOptions(settings);
+        r.mountScene(st.config.p1Char, st.config.p2Char);
+        r.handleEvents(st.events, st, opts);
+        r.render(st, st, 1, opts);
+        ensureLoopRunning();
+      };
+      if (renderer) apply(renderer);
+      else void ensureRenderer().then(apply);
     },
     toggleDebugOverlay: () => debugOverlay.toggle(),
     toggleFrameStep: () => frameStep.toggle(),
     stepOneFrame: () => frameStep.requestStep(),
     testSceneSwitches: (count: number) => {
+      if (!renderer) {
+        return { active: 0, disposed: 0 };
+      }
       const stages: StageId[] = ['beige_plain', 'dusk_desert', 'ruined_hall', 'night_rooftop'];
       for (let i = 0; i < count; i += 1) {
         renderer.mountScene('hero', i % 2 === 0 ? 'swordsman' : 'assassin');
@@ -593,43 +696,47 @@ async function bootstrap(): Promise<void> {
       : {}),
   };
 
-  if (isLabMode) {
-    await ensureLab();
-  }
-
   // Fixed 60 Hz simulation accumulator + interpolated rendering loop
   const STEP_MS = 1000 / BALANCE.TICK_RATE;
-  let lastTime = performance.now();
   let accumulator = 0;
   let lastSimMs = 0;
   let lastEventFrame = -1;
   let activeStageId: StageId = 'beige_plain';
 
-  const loop = (now: number) => {
+  function loop(now: number): void {
+    rafId = null;
+    if (!shouldRunLoop()) return;
+
     const dt = Math.min(100, now - lastTime);
     lastTime = now;
     const renderOpts = toRenderOptions(settings);
 
     if (animationLab) {
       animationLab.tick(dt);
-      requestAnimationFrame(loop);
+      if (shouldRunLoop()) {
+        rafId = requestAnimationFrame(loop);
+      }
       return;
     }
 
     if (customPreviewState) {
-      renderer.render(customPreviewState, customPreviewState, 1, renderOpts);
-      debugOverlay.update(
-        customPreviewState,
-        null,
-        0,
-        renderer.getDrawLayerCount(),
-        frameStep.enabled,
-      );
-      requestAnimationFrame(loop);
+      if (renderer) {
+        renderer.render(customPreviewState, customPreviewState, 1, renderOpts);
+        debugOverlay.update(
+          customPreviewState,
+          null,
+          0,
+          renderer.getDrawLayerCount(),
+          frameStep.enabled,
+        );
+      }
+      if (shouldRunLoop()) {
+        rafId = requestAnimationFrame(loop);
+      }
       return;
     }
 
-    if (mode && !paused) {
+    if (mode && !paused && renderer) {
       if (frameStep.enabled) {
         accumulator = frameStep.consumeShouldStep() ? STEP_MS : 0;
       } else {
@@ -786,22 +893,29 @@ async function bootstrap(): Promise<void> {
         renderer.getDrawLayerCount(),
         frameStep.enabled,
       );
-    } else if (!mode) {
-      // Live idle menu background
-      menuDemoState = step(menuDemoState, [0, 0]);
-      renderer.render(menuDemoState, menuDemoState, 1, renderOpts);
     }
 
-    requestAnimationFrame(loop);
-  };
+    if (shouldRunLoop()) {
+      rafId = requestAnimationFrame(loop);
+    }
+  }
 
   // Auto-join invite link (?room=ABC123) if present in URL
   const inviteRoom = getInviteRoomFromUrl();
-  if (inviteRoom) {
+  if (isLabMode) {
+    await ensureLab();
+  } else if (inviteRoom) {
     handleMenuAction({ type: 'JOIN_ROOM', code: inviteRoom });
+  } else if (!(orientationGuard?.isPortraitBlocked() ?? false)) {
+    // Yield first paint for MenuView before initializing PixiJS WebGL & rendering static backdrop once.
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        if (!mode && !customPreviewState && !animationLab && !(orientationGuard?.isPortraitBlocked() ?? false)) {
+          void ensureRenderer().then(() => renderIdleBackdrop());
+        }
+      }, 0);
+    });
   }
-
-  requestAnimationFrame(loop);
 }
 
 void bootstrap();
