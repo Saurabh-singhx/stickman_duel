@@ -445,6 +445,7 @@ async function bootstrap(): Promise<void> {
         setCombatCapture(true);
       }
       syncCombatGuide(mode);
+      renderIdleBackdrop();
     },
     () => {
       settingsView.setVisible(false);

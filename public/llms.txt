@@ -1,0 +1,24 @@
+# Stickman Duel
+
+> Stickman Duel is a free, instant-play 2D sword fighting browser game built with deterministic 60 Hz physics, procedural Web Audio synthesis, PixiJS rendering, and peer-to-peer WebRTC lockstep multiplayer.
+
+## Play & Discovery
+
+- [Play Stickman Duel](https://stickmanduel.browsergame.fun/): Launch the browser game directly with no download or sign-up required.
+- [Web App Manifest](https://stickmanduel.browsergame.fun/manifest.webmanifest): Progressive web app metadata, icons, and display configuration.
+- [Sitemap](https://stickmanduel.browsergame.fun/sitemap.xml): Canonical URL index for crawlers.
+- [Agentic Resource Discovery](https://stickmanduel.browsergame.fun/.well-known/ard.json): ARD manifest for agentic resource discovery.
+
+## Game Modes
+
+- **Quick Play & Vs Bot:** Practice timing, parries, and combos against adaptive AI opponents across four difficulties.
+- **Online 1v1 Room Codes:** Host or join real-time lockstep sword duels with friends using a 6-character room code or invite link (`/?room=CODE`).
+- **Local 2-Player:** Shared-keyboard or dual-gamepad local duels.
+- **Boss Rush & Endless Waves:** Escalating boss gauntlets and wave survival challenges with persistent progress.
+- **Daily Boss Fights:** Daily UTC-seeded boss encounters with persistent high scores.
+- **Training Dojo:** Live frame data, hitbox inspection (`F1`), frame-stepping (`F2`/`F3`), and dummy playback (`F4`/`F5`).
+
+## Controls
+
+- **Desktop (Player 1):** `A`/`D` Move, `Space` Jump, `C` Crouch, `Shift` Dodge, `LMB`/`J` Light Slash, `RMB`/`K` Heavy Slash, `C`+`RMB`/`K` Unblockable, `Q` Block/Parry, `U` Grab, `E` Special.
+- **Mobile & Controller:** Landscape touch controls (virtual joystick + radial combat arc) and plug-and-play Gamepad support.

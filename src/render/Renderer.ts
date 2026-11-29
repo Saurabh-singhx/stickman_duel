@@ -87,8 +87,10 @@ export class Renderer {
       backgroundColor: 0x141311,
       resolution: Math.min(window.devicePixelRatio || 1, maxDpr),
       autoDensity: true,
+      autoStart: false,
       preference: 'webgl',
     });
+    this.app.stop();
     host.appendChild(this.app.canvas);
     this.initialized = true;
     this.mountScene('hero', 'swordsman');
@@ -621,6 +623,8 @@ export class Renderer {
       this.flashGfx.clear();
       this.wasFlashDrawn = false;
     }
+
+    this.app.render();
   }
 
   /** Returns approximate active Graphics layers for debug overlay telemetry. */
