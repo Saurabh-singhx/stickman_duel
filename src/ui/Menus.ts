@@ -21,6 +21,7 @@ export type MenuAction =
   | { readonly type: 'JOIN_ROOM'; readonly code: string }
   | { readonly type: 'IMPORT_REPLAY'; readonly code: string }
   | { readonly type: 'OPEN_SETTINGS' }
+  | { readonly type: 'OPEN_COMMUNITY' }
   | { readonly type: 'TOGGLE_FULLSCREEN' };
 
 /**
@@ -170,6 +171,7 @@ export class MenuView {
     dailyToggle.setAttribute('aria-expanded', String(this.dailyExpanded));
     grid.appendChild(dailyToggle);
     addMode('Settings', 'btn-settings', () => this.onAction({ type: 'OPEN_SETTINGS' }));
+    addMode('Leaderboard & Chat', 'btn-community', () => this.onAction({ type: 'OPEN_COMMUNITY' }));
     col.appendChild(grid);
 
     // Room Code & Replay Import bar

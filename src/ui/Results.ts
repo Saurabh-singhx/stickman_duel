@@ -10,6 +10,7 @@ export class ResultsView {
   private focusPanel: (visible: boolean) => void = () => {};
   private readonly onRematch: () => void;
   private readonly onCopyReplay: () => void;
+  private readonly onOpenCommunity: () => void;
   private readonly onMainMenu: () => void;
 
   constructor(
@@ -17,11 +18,13 @@ export class ResultsView {
     callbacks: {
       onRematch: () => void;
       onCopyReplay: () => void;
+      onOpenCommunity: () => void;
       onMainMenu: () => void;
     },
   ) {
     this.onRematch = callbacks.onRematch;
     this.onCopyReplay = callbacks.onCopyReplay;
+    this.onOpenCommunity = callbacks.onOpenCommunity;
     this.onMainMenu = callbacks.onMainMenu;
     this.root = document.createElement('div');
     this.root.className = 'results-overlay interactive';
@@ -86,6 +89,7 @@ export class ResultsView {
     };
 
     mkBtn('Rematch', true, this.onRematch);
+    mkBtn('Leaderboard & Chat', false, this.onOpenCommunity);
     if (hasReplay) {
       mkBtn('Copy Replay Code', false, this.onCopyReplay);
     }

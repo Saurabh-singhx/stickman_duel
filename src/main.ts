@@ -25,6 +25,7 @@ import type { Renderer } from './render/Renderer';
 import { createInitialState } from './sim/Sim';
 import { hashState } from './sim/Snapshot';
 import type { GameState } from './sim/State';
+import { BackendSync } from './systems/BackendSync';
 import { getDailyChallenge, loadProgress, saveProgress } from './systems/Progress';
 import {
   initAnalytics,
@@ -36,6 +37,7 @@ import {
 import { loadSettings, saveSettings, toRenderOptions, type UserSettings } from './systems/Settings';
 import { loadStats, recordMatchStats } from './systems/Stats';
 import { CombatGuideView, shouldShowCombatGuide } from './ui/CombatGuide';
+import { CommunityModal } from './ui/CommunityModal';
 import { RoomLobby } from './ui/RoomLobby';
 import { MenuView, type MenuAction } from './ui/Menus';
 import {
@@ -76,6 +78,8 @@ async function bootstrap(): Promise<void> {
   if (!canvasHost || !uiRoot) return;
 
   initAnalytics();
+  const backendSync = new BackendSync();
+  void backendSync.ensureSession();
   let settings: UserSettings = loadSettings();
   let renderer: Renderer | null = null;
   let rendererPromise: Promise<Renderer> | null = null;
@@ -106,6 +110,7 @@ async function bootstrap(): Promise<void> {
   const frameStep = new FrameStepController();
   const toasts = new ToastManager(uiRoot);
   const ghostStore = new GhostStore();
+  const communityModal = new CommunityModal(uiRoot, backendSync);
 
   // Sub-status bar (e.g. Training hints, Boss Rush title, Room code status)
   const subStatusEl = document.createElement('div');
@@ -224,6 +229,7 @@ async function bootstrap(): Promise<void> {
     lastEventFrame = -1;
 
     const st = nextMode.getState();
+    void backendSync.beginMatch(nextMode.id);
     trackModeStarted({
       action,
       modeId: nextMode.id,
@@ -420,6 +426,9 @@ async function bootstrap(): Promise<void> {
       case 'OPEN_SETTINGS':
         settingsView.setVisible(true, settings);
         break;
+      case 'OPEN_COMMUNITY':
+        communityModal.open();
+        break;
     }
   };
 
@@ -485,6 +494,17 @@ async function bootstrap(): Promise<void> {
       void navigator.clipboard?.writeText(code).catch(() => {});
       trackEvent('replay_copied', { modeId: mode?.id ?? 'unknown' });
       toasts.show(`Replay code copied (${code.length} chars)`);
+    },
+    onOpenCommunity: () => {
+      const board =
+        mode instanceof WavesMode
+          ? 'waves:alltime'
+          : mode instanceof BossRushMode
+            ? 'bossrush:best'
+            : lastAction.type === 'DAILY_CHALLENGE'
+              ? `daily:${lastAction.dateKey}`
+              : 'waves:alltime';
+      communityModal.open(board);
     },
     onMainMenu: returnToMenu,
   });
@@ -841,7 +861,38 @@ async function bootstrap(): Promise<void> {
             });
           }
 
-          const durationSec = Math.max(0, Math.round((performance.now() - matchStartMs) / 1000));
+          const durationMs = Math.max(0, Math.round(performance.now() - matchStartMs));
+          const durationSec = Math.round(durationMs / 1000);
+          if (mode instanceof BossRushMode) {
+            const brScore =
+              st.stats[0].parries * 40 +
+              st.stats[0].finishers * 60 +
+              mode.getCurrentStageNumber() * 200 +
+              (mode.isFullyCleared() ? 1000 : 0);
+            void backendSync.submitScore(mode.id, 'bossrush:best', brScore, durationMs, {
+              stage: mode.getCurrentStageNumber(),
+              cleared: mode.isFullyCleared(),
+            });
+          } else if (mode instanceof WavesMode) {
+            void backendSync.submitScore(mode.id, 'waves:alltime', mode.score, durationMs, {
+              wave: mode.wave,
+            });
+          } else if (lastAction.type === 'DAILY_CHALLENGE' && st.winner === 0) {
+            const dailyScore =
+              st.stats[0].damageDealt * 10 +
+              st.stats[0].parries * 250 +
+              st.fighters[0].hp * 20;
+            void backendSync.submitScore(
+              mode.id,
+              `daily:${lastAction.dateKey}`,
+              dailyScore,
+              durationMs,
+              { parries: st.stats[0].parries },
+            );
+          } else {
+            backendSync.trackMatchEnd(mode.id, durationMs, st.winner === 0, st.stats[0].parries);
+          }
+
           trackMatchEnded({
             actionType: lastAction.type,
             modeId: mode.id,
