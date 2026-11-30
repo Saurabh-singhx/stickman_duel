@@ -86,8 +86,16 @@ export class BgClient {
     });
   }
 
-  public getLeaderboard(gameId: GameId, boardKey: string, limit = 50): Promise<LeaderboardResponse> {
-    const params = new URLSearchParams({ limit: String(limit) });
+  public getLeaderboard(
+    gameId: GameId,
+    boardKey: string,
+    limit = 10,
+    offset = 0,
+  ): Promise<LeaderboardResponse> {
+    const params = new URLSearchParams({
+      limit: String(limit),
+      offset: String(offset),
+    });
     return this.request(
       `/v1/leaderboards/${encodeURIComponent(gameId)}/${encodeURIComponent(boardKey)}?${params}`,
     );

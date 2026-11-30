@@ -1,8 +1,11 @@
 import { BgApiError, bgClient } from '../systems/bgClient';
 import type { BackendSync } from '../systems/BackendSync';
 import type { CommentItem, LeaderboardEntry } from '../systems/types';
+import { renderProfileAvatar } from './avatars';
 
 const STYLE_ID = 'sd-community-styles';
+const LB_PAGE_SIZE = 10;
+const COMMENTS_PAGE_SIZE = 15;
 
 function escapeHtml(text: string): string {
   return text
@@ -29,10 +32,12 @@ function injectStyles(): void {
   style.id = STYLE_ID;
   style.textContent = `
     .sd-comm-backdrop { position: absolute; inset: 0; z-index: 48; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(14, 13, 11, 0.84); backdrop-filter: blur(5px); pointer-events: auto; }
-    .sd-comm-card { width: min(720px, 100%); max-height: min(88dvh, 740px); display: flex; flex-direction: column; gap: 12px; background: #1c1a17; border: 1px solid rgba(245, 200, 76, 0.55); border-radius: 10px; padding: 18px; color: #f4efe6; overflow: hidden; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55); }
+    .sd-comm-card { width: min(740px, 100%); max-height: min(88dvh, 760px); display: flex; flex-direction: column; gap: 12px; background: #1c1a17; border: 1px solid rgba(245, 200, 76, 0.55); border-radius: 10px; padding: 18px; color: #f4efe6; overflow: hidden; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55); }
     .sd-comm-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
     .sd-comm-title { font-size: 17px; font-weight: 900; letter-spacing: 3px; color: #ffd54f; text-transform: uppercase; }
     .sd-comm-handle { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border-radius: 7px; background: rgba(255, 213, 79, 0.08); border: 1px solid rgba(255, 213, 79, 0.25); }
+    .sd-avatar-badge { display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; border: 1.5px solid #ffd54f; flex-shrink: 0; overflow: hidden; box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.45); }
+    .sd-player-inline { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
     .sd-comm-input, .sd-comm-textarea { user-select: text; -webkit-user-select: text; background: #141311; color: #f4efe6; border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 6px; padding: 8px 10px; font-size: 13px; }
     .sd-comm-input { flex: 1; min-width: 150px; min-height: 36px; }
     .sd-comm-textarea { width: 100%; min-height: 74px; resize: vertical; line-height: 1.45; }
@@ -45,18 +50,41 @@ function injectStyles(): void {
     .sd-comm-pill[aria-selected="true"] { border-color: #ffd54f; color: #ffd54f; background: rgba(255, 213, 79, 0.12); }
     .sd-comm-table { width: 100%; border-collapse: collapse; font-size: 13px; }
     .sd-comm-table th { text-align: left; padding: 8px 10px; color: #cfc7b8; border-bottom: 1px solid rgba(255, 213, 79, 0.25); font-size: 11px; text-transform: uppercase; }
-    .sd-comm-table td { padding: 8px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); font-variant-numeric: tabular-nums; }
+    .sd-comm-table td { padding: 8px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); font-variant-numeric: tabular-nums; vertical-align: middle; }
     .sd-comm-me { background: rgba(245, 200, 76, 0.14); }
-    .sd-comm-anchor { padding: 8px 10px; border-radius: 7px; border: 1px solid #f5c84c; background: rgba(245, 200, 76, 0.12); display: flex; justify-content: space-between; font-size: 12px; font-variant-numeric: tabular-nums; }
+    .sd-comm-anchor { padding: 8px 10px; border-radius: 7px; border: 1px solid #f5c84c; background: rgba(245, 200, 76, 0.12); display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; font-variant-numeric: tabular-nums; margin-top: 8px; }
+    .sd-comm-pagination { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+    .sd-comm-page-info { font-size: 12px; color: #cfc7b8; font-variant-numeric: tabular-nums; }
     .sd-comm-btn { min-height: 36px; padding: 6px 12px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.22); background: #2b2823; color: #f4efe6; font-weight: 700; font-size: 12px; cursor: pointer; }
+    .sd-comm-btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .sd-comm-btn.primary { background: #f5c84c; color: #141311; border-color: #f5c84c; }
     .sd-comm-btn.ghost { background: transparent; border-color: rgba(255, 255, 255, 0.18); color: #cfc7b8; min-height: 30px; padding: 3px 8px; font-size: 11px; }
-    .sd-comm-item { padding: 10px; border-radius: 7px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(20, 19, 17, 0.85); display: flex; flex-direction: column; gap: 6px; }
-    .sd-comm-item-head { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: #cfc7b8; }
-    .sd-comm-item-body { font-size: 13px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
-    .sd-comm-replies { margin-left: 14px; padding-left: 10px; border-left: 2px solid rgba(245, 200, 76, 0.3); display: flex; flex-direction: column; gap: 8px; }
     .sd-comm-status { font-size: 11px; color: #ffd54f; min-height: 16px; }
     .sd-comm-empty { padding: 18px; text-align: center; color: #cfc7b8; font-size: 13px; border: 1px dashed rgba(255, 255, 255, 0.2); border-radius: 7px; }
+
+    /* Reddit-style thread tree */
+    .sd-reddit-tree { display: flex; flex-direction: column; gap: 10px; }
+    .sd-reddit-node { position: relative; border-radius: 8px; padding: 10px 12px; background: rgba(20, 19, 17, 0.88); border: 1px solid rgba(245, 200, 76, 0.18); }
+    .sd-reddit-node.is-reply { padding: 8px 0 2px; background: transparent; border: none; border-radius: 0; }
+    .sd-reddit-row { display: grid; grid-template-columns: 24px 1fr; gap: 8px; }
+    .sd-reddit-gutter { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .sd-reddit-rail-btn { flex: 1; width: 18px; min-height: 16px; padding: 0; border: none; background: transparent; display: flex; justify-content: center; cursor: pointer; }
+    .sd-reddit-rail-line { width: 2px; height: 100%; border-radius: 999px; background: rgba(245, 200, 76, 0.25); transition: background 0.14s ease; }
+    .sd-reddit-rail-btn:hover .sd-reddit-rail-line { background: #ffd54f; }
+    .sd-reddit-main { min-width: 0; }
+    .sd-reddit-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11px; color: #cfc7b8; }
+    .sd-reddit-author { font-size: 12px; font-weight: 700; color: #f4efe6; }
+    .sd-reddit-author.is-me { color: #ffd54f; }
+    .sd-reddit-body { margin-top: 5px; font-size: 13px; line-height: 1.48; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; color: #f4efe6; }
+    .sd-reddit-actions { margin-top: 7px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .sd-reddit-pill-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 2px 9px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.18); background: #24211c; color: #cfc7b8; font-size: 11px; font-weight: 700; cursor: pointer; }
+    .sd-reddit-pill-btn:hover:not(:disabled) { border-color: #ffd54f; color: #f4efe6; }
+    .sd-reddit-pill-btn.active { border-color: #ffd54f; background: rgba(245, 200, 76, 0.18); color: #ffd54f; }
+    .sd-reddit-pill-btn.danger:hover:not(:disabled) { border-color: #f87171; color: #fca5a5; }
+    .sd-reddit-children { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+    .sd-reddit-collapsed-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 6px; background: rgba(245, 200, 76, 0.08); font-size: 11px; color: #cfc7b8; }
+    .sd-reddit-expand-btn { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 5px; border: 1px solid rgba(245, 200, 76, 0.55); background: rgba(245, 200, 76, 0.15); color: #ffd54f; font-size: 12px; font-weight: 800; cursor: pointer; }
+    .sd-reddit-reply-form { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
   `;
   document.head.appendChild(style);
 }
@@ -68,7 +96,12 @@ export class CommunityModal {
   private overlay: HTMLElement | null = null;
   private activeTab: 'leaderboard' | 'comments' = 'leaderboard';
   private activeBoardKey = 'waves:alltime';
-  private replyToId: string | null = null;
+  private lbOffset = 0;
+  private commentsItems: CommentItem[] = [];
+  private commentsCursor: number | null = null;
+  private commentsLoadingMore = false;
+  private replyTarget: { rootId: string; mentionHandle?: string } | null = null;
+  private readonly collapsedIds = new Set<string>();
   private readonly onKeyDown = (e: KeyboardEvent): void => {
     if (e.key === 'Escape' && this.overlay) {
       e.stopPropagation();
@@ -84,6 +117,7 @@ export class CommunityModal {
 
   public open(initialBoard?: string, tab: 'leaderboard' | 'comments' = 'leaderboard'): void {
     this.activeTab = tab;
+    this.lbOffset = 0;
     if (initialBoard) this.activeBoardKey = initialBoard;
     this.close();
 
@@ -100,6 +134,7 @@ export class CommunityModal {
         </div>
 
         <form class="sd-comm-handle" data-handle-form>
+          <span data-handle-avatar>${renderProfileAvatar('guest', 26)}</span>
           <span style="font-size:12px;color:#cfc7b8">Fighter Handle:</span>
           <input class="sd-comm-input" type="text" maxlength="24" minlength="3" placeholder="ShadowDuelist#1024…" data-handle-input required />
           <button type="submit" class="sd-comm-btn">Save</button>
@@ -138,6 +173,7 @@ export class CommunityModal {
     const handleForm = wrap.querySelector<HTMLFormElement>('[data-handle-form]');
     const handleInput = wrap.querySelector<HTMLInputElement>('[data-handle-input]');
     const handleStatus = wrap.querySelector<HTMLElement>('[data-handle-status]');
+    const handleAvatar = wrap.querySelector<HTMLElement>('[data-handle-avatar]');
     handleForm?.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!handleInput || !handleStatus) return;
@@ -148,9 +184,12 @@ export class CommunityModal {
       }
       handleStatus.textContent = 'Saving…';
       try {
-        await this.backend.ensureSession();
+        const player = await this.backend.ensureSession();
         const res = await bgClient.updateHandle(val);
         this.backend.setLocalHandle(res.handle);
+        if (handleAvatar) {
+          handleAvatar.innerHTML = renderProfileAvatar(player?.id ?? res.handle, 26);
+        }
         handleStatus.textContent = `Saved: ${res.handle}`;
       } catch (err) {
         handleStatus.textContent = err instanceof BgApiError ? err.message : 'Save failed';
@@ -162,8 +201,9 @@ export class CommunityModal {
     window.addEventListener('keydown', this.onKeyDown, true);
 
     void this.backend.ensureSession().then((player) => {
-      if (player && handleInput && this.overlay === wrap) {
-        handleInput.value = player.handle;
+      if (player && this.overlay === wrap) {
+        if (handleInput) handleInput.value = player.handle;
+        if (handleAvatar) handleAvatar.innerHTML = renderProfileAvatar(player.id || player.handle, 26);
       }
       void this.renderActiveTab();
     });
@@ -210,16 +250,27 @@ export class CommunityModal {
       const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-board]');
       if (!btn?.dataset.board) return;
       this.activeBoardKey = btn.dataset.board;
+      this.lbOffset = 0;
       void this.renderLeaderboard(container);
     });
 
     const area = container.querySelector<HTMLElement>('[data-lb-area]');
     if (!area) return;
 
+    await this.loadLeaderboardPage(area);
+  }
+
+  private async loadLeaderboardPage(area: HTMLElement): Promise<void> {
+    area.innerHTML = '<div class="sd-comm-empty">Loading leaderboard…</div>';
     try {
-      const data = await bgClient.getLeaderboard('stickman_duel', this.activeBoardKey, 20);
-      if (data.entries.length === 0) {
+      const data = await bgClient.getLeaderboard('stickman_duel', this.activeBoardKey, LB_PAGE_SIZE, this.lbOffset);
+      if (data.entries.length === 0 && this.lbOffset === 0) {
         area.innerHTML = '<div class="sd-comm-empty">No scores recorded yet. Enter the arena!</div>';
+        return;
+      }
+      if (data.entries.length === 0 && this.lbOffset > 0) {
+        this.lbOffset = Math.max(0, this.lbOffset - LB_PAGE_SIZE);
+        await this.loadLeaderboardPage(area);
         return;
       }
 
@@ -228,14 +279,26 @@ export class CommunityModal {
         .map((row: LeaderboardEntry) => {
           const isMe = myId === row.playerId;
           const wave = typeof row.extra?.wave === 'number' ? `Wave ${row.extra.wave}` : '';
-          return `<tr class="${isMe ? 'sd-comm-me' : ''}"><td>#${row.rank}</td><td>${escapeHtml(row.handle)}${isMe ? ' (YOU)' : ''}</td><td style="color:#cfc7b8">${escapeHtml(wave)}</td><td style="text-align:right;color:#ffd54f;font-weight:700">${new Intl.NumberFormat().format(row.scoreValue)}</td></tr>`;
+          const avatar = renderProfileAvatar(row.playerId || row.handle, 24);
+          return `<tr class="${isMe ? 'sd-comm-me' : ''}"><td>#${row.rank}</td><td><div class="sd-player-inline">${avatar}<span>${escapeHtml(row.handle)}${isMe ? ' (YOU)' : ''}</span></div></td><td style="color:#cfc7b8">${escapeHtml(wave)}</td><td style="text-align:right;color:#ffd54f;font-weight:700">${new Intl.NumberFormat().format(row.scoreValue)}</td></tr>`;
         })
         .join('');
 
       const inList = data.me && data.entries.some((e) => e.playerId === data.me?.playerId);
       const anchor =
         data.me && !inList
-          ? `<div class="sd-comm-anchor"><span>Your Rank: #${data.me.rank} · ${escapeHtml(data.me.handle)}</span><strong>${new Intl.NumberFormat().format(data.me.scoreValue)}</strong></div>`
+          ? `<div class="sd-comm-anchor"><span class="sd-player-inline">${renderProfileAvatar(data.me.playerId || data.me.handle, 22)}<span>Your Rank: #${data.me.rank} · ${escapeHtml(data.me.handle)}</span></span><strong>${new Intl.NumberFormat().format(data.me.scoreValue)}</strong></div>`
+          : '';
+
+      const pageIndex = Math.floor(data.offset / LB_PAGE_SIZE) + 1;
+      const totalPages = Math.max(1, Math.ceil(data.total / LB_PAGE_SIZE));
+      const pagination =
+        data.total > LB_PAGE_SIZE || data.offset > 0
+          ? `<div class="sd-comm-pagination">
+              <button type="button" class="sd-comm-btn ghost" data-lb-prev ${data.offset <= 0 ? 'disabled' : ''}>← Prev</button>
+              <span class="sd-comm-page-info">Page ${pageIndex} / ${totalPages} (${data.total} fighters)</span>
+              <button type="button" class="sd-comm-btn ghost" data-lb-next ${!data.hasMore ? 'disabled' : ''}>Next →</button>
+            </div>`
           : '';
 
       area.innerHTML = `
@@ -244,16 +307,32 @@ export class CommunityModal {
           <tbody>${rows}</tbody>
         </table>
         ${anchor}
+        ${pagination}
       `;
+
+      area.querySelector('[data-lb-prev]')?.addEventListener('click', () => {
+        this.lbOffset = Math.max(0, this.lbOffset - LB_PAGE_SIZE);
+        void this.loadLeaderboardPage(area);
+      });
+      area.querySelector('[data-lb-next]')?.addEventListener('click', () => {
+        if (data.hasMore) {
+          this.lbOffset += LB_PAGE_SIZE;
+          void this.loadLeaderboardPage(area);
+        }
+      });
     } catch {
       area.innerHTML = '<div class="sd-comm-empty">Leaderboard unavailable right now.</div>';
     }
   }
 
   private async renderComments(container: HTMLElement): Promise<void> {
+    this.commentsItems = [];
+    this.commentsCursor = null;
+    this.replyTarget = null;
+
     container.innerHTML = `
       <form data-c-form style="display:flex;flex-direction:column;gap:8px;">
-        <textarea class="sd-comm-textarea" maxlength="500" minlength="2" placeholder="Share combos, wave records, or match tips…" data-c-input required></textarea>
+        <textarea class="sd-comm-textarea" maxlength="500" minlength="2" placeholder="Share Stickman Duel strategies, wave builds, or feedback…" data-c-input required></textarea>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
           <span class="sd-comm-status" data-c-status></span>
           <button type="submit" class="sd-comm-btn primary" data-c-submit>Post Comment</button>
@@ -269,44 +348,133 @@ export class CommunityModal {
     const listEl = container.querySelector<HTMLElement>('[data-c-list]');
     if (!form || !input || !status || !submitBtn || !listEl) return;
 
-    const load = async () => {
-      try {
-        const res = await bgClient.getComments('game', 'stickman-duel', null, 20);
-        if (res.items.length === 0) {
-          listEl.innerHTML = '<div class="sd-comm-empty">No comments yet. Start the thread!</div>';
-          return;
-        }
-        const myId = this.backend.getPlayer()?.id;
-        const renderItem = (c: CommentItem, isReply = false): string => {
-          const isMe = myId === c.playerId;
-          const replies = !isReply
-            ? `<div class="sd-comm-replies">${c.replies.map((r) => renderItem(r, true)).join('')}</div>`
-            : '';
-          const replyBox =
-            !isReply && this.replyToId === c.id
-              ? `<form data-r-form="${escapeHtml(c.id)}" style="display:flex;gap:6px;margin-top:4px;"><input class="sd-comm-input" maxlength="500" minlength="2" placeholder="Write a reply…" required /><button type="submit" class="sd-comm-btn primary">Send</button></form>`
-              : '';
+    const renderList = (): void => {
+      if (this.commentsItems.length === 0) {
+        listEl.innerHTML = '<div class="sd-comm-empty">No comments for Stickman Duel yet. Start the duel chat!</div>';
+        return;
+      }
+
+      const myId = this.backend.getPlayer()?.id;
+
+      const renderNode = (c: CommentItem, depth: number, rootId: string): string => {
+        const isMe = Boolean(myId && myId === c.playerId);
+        const isCollapsed = this.collapsedIds.has(c.id);
+        const childCount = c.replies?.length ?? 0;
+        const avatarSize = depth === 0 ? 24 : 20;
+        const avatar = renderProfileAvatar(c.playerId || c.authorHandle, avatarSize);
+
+        if (isCollapsed) {
           return `
-            <div class="sd-comm-item">
-              <div class="sd-comm-item-head">
-                <strong style="color:#f4efe6">${escapeHtml(c.authorHandle)}${isMe ? ' (YOU)' : ''}</strong>
-                <span>${escapeHtml(formatAgo(c.createdAt))}</span>
+            <div class="sd-reddit-node ${depth > 0 ? 'is-reply' : ''}" data-cid="${escapeHtml(c.id)}">
+              <div class="sd-reddit-collapsed-bar">
+                <button type="button" class="sd-reddit-expand-btn" data-collapse="${escapeHtml(c.id)}" aria-label="Expand comment thread">+</button>
+                ${avatar}
+                <strong class="sd-reddit-author ${isMe ? 'is-me' : ''}">${escapeHtml(c.authorHandle)}${isMe ? ' (YOU)' : ''}</strong>
+                <span>· ${escapeHtml(formatAgo(c.createdAt))}</span>
+                <span>(${childCount + 1} ${childCount === 0 ? 'comment' : 'comments'} hidden)</span>
               </div>
-              <div class="sd-comm-item-body">${escapeHtml(c.body)}</div>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <button type="button" class="sd-comm-btn ghost" data-vote="${escapeHtml(c.id)}">${c.likedByMe ? '♥' : '♡'} ${c.likesCount}</button>
-                ${!isReply ? `<button type="button" class="sd-comm-btn ghost" data-reply="${escapeHtml(c.id)}">Reply</button>` : ''}
-                ${isMe ? `<button type="button" class="sd-comm-btn ghost" data-del="${escapeHtml(c.id)}">Delete</button>` : `<button type="button" class="sd-comm-btn ghost" data-rep="${escapeHtml(c.id)}">Report</button>`}
-              </div>
-              ${replyBox}
-              ${replies}
             </div>
           `;
-        };
-        listEl.innerHTML = `<div style="display:flex;flex-direction:column;gap:8px;">${res.items.map((c) => renderItem(c)).join('')}</div>`;
+        }
+
+        const showReplyBox = depth === 0 && this.replyTarget?.rootId === rootId;
+        const prefill = this.replyTarget?.mentionHandle ? `@${this.replyTarget.mentionHandle} ` : '';
+        const replyBox = showReplyBox
+          ? `<form class="sd-reddit-reply-form" data-r-form="${escapeHtml(rootId)}">
+              <input class="sd-comm-input" maxlength="500" minlength="2" placeholder="Write a reply…" value="${escapeHtml(prefill)}" required />
+              <button type="submit" class="sd-comm-btn primary">Reply</button>
+              <button type="button" class="sd-comm-btn ghost" data-r-cancel>Cancel</button>
+            </form>`
+          : '';
+
+        const childrenHtml =
+          childCount > 0
+            ? `<div class="sd-reddit-children">${c.replies.map((r) => renderNode(r, depth + 1, rootId)).join('')}</div>`
+            : '';
+
+        return `
+          <div class="sd-reddit-node ${depth > 0 ? 'is-reply' : ''}" data-cid="${escapeHtml(c.id)}">
+            <div class="sd-reddit-row">
+              <div class="sd-reddit-gutter">
+                ${avatar}
+                <button type="button" class="sd-reddit-rail-btn" data-collapse="${escapeHtml(c.id)}" title="Collapse thread" aria-label="Collapse thread">
+                  <span class="sd-reddit-rail-line"></span>
+                </button>
+              </div>
+              <div class="sd-reddit-main">
+                <div class="sd-reddit-head">
+                  <strong class="sd-reddit-author ${isMe ? 'is-me' : ''}">${escapeHtml(c.authorHandle)}${isMe ? ' (YOU)' : ''}</strong>
+                  <span>· ${escapeHtml(formatAgo(c.createdAt))}</span>
+                </div>
+                <div class="sd-reddit-body">${escapeHtml(c.body)}</div>
+                <div class="sd-reddit-actions">
+                  <button type="button" class="sd-reddit-pill-btn ${c.likedByMe ? 'active' : ''}" data-vote="${escapeHtml(c.id)}" aria-pressed="${c.likedByMe}">
+                    ▲ ${c.likesCount}
+                  </button>
+                  <button type="button" class="sd-reddit-pill-btn" data-reply-root="${escapeHtml(rootId)}" data-reply-author="${escapeHtml(depth > 0 ? c.authorHandle : '')}">
+                    Reply
+                  </button>
+                  <button type="button" class="sd-reddit-pill-btn" data-collapse="${escapeHtml(c.id)}">
+                    [–] Hide
+                  </button>
+                  ${
+                    isMe
+                      ? `<button type="button" class="sd-reddit-pill-btn danger" data-del="${escapeHtml(c.id)}">Delete</button>`
+                      : `<button type="button" class="sd-reddit-pill-btn" data-rep="${escapeHtml(c.id)}">Report</button>`
+                  }
+                </div>
+                ${replyBox}
+                ${childrenHtml}
+              </div>
+            </div>
+          </div>
+        `;
+      };
+
+      const loadMoreHtml =
+        this.commentsCursor != null
+          ? `<div style="display:flex;justify-content:center;padding-top:6px;">
+              <button type="button" class="sd-comm-btn ghost" data-c-more ${this.commentsLoadingMore ? 'disabled' : ''}>
+                ${this.commentsLoadingMore ? 'Loading…' : 'Load more comments'}
+              </button>
+            </div>`
+          : '';
+
+      listEl.innerHTML = `<div class="sd-reddit-tree">${this.commentsItems.map((c) => renderNode(c, 0, c.id)).join('')}</div>${loadMoreHtml}`;
+    };
+
+    const load = async (append = false): Promise<void> => {
+      try {
+        const res = await bgClient.getComments(
+          'game',
+          'stickman-duel',
+          append ? this.commentsCursor : null,
+          COMMENTS_PAGE_SIZE,
+        );
+        this.commentsItems = append ? [...this.commentsItems, ...res.items] : res.items;
+        this.commentsCursor = res.nextCursor;
+        renderList();
       } catch {
-        listEl.innerHTML = '<div class="sd-comm-empty">Comments unavailable right now.</div>';
+        if (!append) {
+          listEl.innerHTML = '<div class="sd-comm-empty">Comments unavailable right now.</div>';
+        }
       }
+    };
+
+    const findComment = (id: string): CommentItem | null => {
+      for (const item of this.commentsItems) {
+        if (item.id === id) return item;
+        for (const r of item.replies) {
+          if (r.id === id) return r;
+        }
+      }
+      return null;
+    };
+
+    const removeComment = (id: string): void => {
+      this.commentsItems = this.commentsItems
+        .filter((c) => c.id !== id)
+        .map((c) => ({ ...c, replies: c.replies.filter((r) => r.id !== id) }));
     };
 
     form.addEventListener('submit', async (e) => {
@@ -321,7 +489,7 @@ export class CommunityModal {
         await bgClient.postComment({ targetType: 'game', targetId: 'stickman-duel', body });
         input.value = '';
         status.textContent = 'Posted!';
-        await load();
+        await load(false);
       } catch (err) {
         status.textContent = err instanceof BgApiError ? err.message : 'Failed to post';
       } finally {
@@ -332,24 +500,80 @@ export class CommunityModal {
 
     listEl.addEventListener('click', async (e) => {
       const el = e.target as HTMLElement;
+
+      const moreBtn = el.closest<HTMLButtonElement>('[data-c-more]');
+      if (moreBtn && !this.commentsLoadingMore && this.commentsCursor != null) {
+        this.commentsLoadingMore = true;
+        renderList();
+        await load(true);
+        this.commentsLoadingMore = false;
+        renderList();
+        return;
+      }
+
+      const collapseBtn = el.closest<HTMLButtonElement>('[data-collapse]');
+      if (collapseBtn?.dataset.collapse) {
+        const id = collapseBtn.dataset.collapse;
+        if (this.collapsedIds.has(id)) {
+          this.collapsedIds.delete(id);
+        } else {
+          this.collapsedIds.add(id);
+        }
+        renderList();
+        return;
+      }
+
       const voteBtn = el.closest<HTMLButtonElement>('[data-vote]');
       if (voteBtn?.dataset.vote) {
-        await bgClient.voteComment(voteBtn.dataset.vote).catch(() => {});
-        await load();
+        const id = voteBtn.dataset.vote;
+        const res = await bgClient.voteComment(id).catch(() => null);
+        if (res) {
+          const target = findComment(id);
+          if (target) {
+            target.likedByMe = res.liked;
+            target.likesCount = res.likesCount;
+          }
+          renderList();
+        }
         return;
       }
-      const replyBtn = el.closest<HTMLButtonElement>('[data-reply]');
-      if (replyBtn?.dataset.reply) {
-        this.replyToId = this.replyToId === replyBtn.dataset.reply ? null : replyBtn.dataset.reply;
-        await load();
+
+      const replyBtn = el.closest<HTMLButtonElement>('[data-reply-root]');
+      if (replyBtn?.dataset.replyRoot) {
+        const rootId = replyBtn.dataset.replyRoot;
+        const mentionHandle = replyBtn.dataset.replyAuthor || undefined;
+        if (
+          this.replyTarget?.rootId === rootId &&
+          (this.replyTarget.mentionHandle ?? undefined) === mentionHandle
+        ) {
+          this.replyTarget = null;
+        } else {
+          this.replyTarget = { rootId, mentionHandle };
+        }
+        renderList();
+        const inputEl = listEl.querySelector<HTMLInputElement>('[data-r-form] input');
+        if (inputEl) {
+          inputEl.focus();
+          inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length);
+        }
         return;
       }
+
+      if (el.closest('[data-r-cancel]')) {
+        this.replyTarget = null;
+        renderList();
+        return;
+      }
+
       const delBtn = el.closest<HTMLButtonElement>('[data-del]');
       if (delBtn?.dataset.del) {
-        await bgClient.deleteComment(delBtn.dataset.del).catch(() => {});
-        await load();
+        const id = delBtn.dataset.del;
+        await bgClient.deleteComment(id).catch(() => {});
+        removeComment(id);
+        renderList();
         return;
       }
+
       const repBtn = el.closest<HTMLButtonElement>('[data-rep]');
       if (repBtn?.dataset.rep) {
         await bgClient.reportComment(repBtn.dataset.rep, 'flagged').catch(() => {});
@@ -366,19 +590,20 @@ export class CommunityModal {
       const body = ri?.value.trim() ?? '';
       if (body.length < 2) return;
       try {
+        await this.backend.ensureSession();
         await bgClient.postComment({
           targetType: 'game',
           targetId: 'stickman-duel',
           parentId: rf.dataset.rForm,
           body,
         });
-        this.replyToId = null;
-        await load();
+        this.replyTarget = null;
+        await load(false);
       } catch (err) {
         status.textContent = err instanceof BgApiError ? err.message : 'Reply failed';
       }
     });
 
-    await load();
+    await load(false);
   }
 }

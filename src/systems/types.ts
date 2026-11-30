@@ -1,5 +1,5 @@
 export type GameId = 'robo_climb' | 'stickman_duel' | 'void_parry';
-export type CommentTargetType = 'game' | 'site';
+export type CommentTargetType = 'game' | 'site' | 'all';
 
 export interface PlayerProfile {
   id: string;
@@ -21,6 +21,10 @@ export interface LeaderboardResponse {
   gameId: GameId;
   boardKey: string;
   sortDir: 'asc' | 'desc';
+  total: number;
+  offset: number;
+  limit: number;
+  hasMore: boolean;
   entries: LeaderboardEntry[];
   me: LeaderboardEntry | null;
 }
