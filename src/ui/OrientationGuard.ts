@@ -184,6 +184,13 @@ export class OrientationGuard {
     this.statusHint.className = 'orientation-hint';
     this.statusHint.textContent = 'Auto-rotates on supported devices · Unlock screen rotation if needed';
 
+    const hubLink = document.createElement('a');
+    hubLink.className = 'orientation-hub-link';
+    hubLink.href = 'https://browsergame.fun/games/stickman-duel/';
+    hubLink.target = '_blank';
+    hubLink.rel = 'noopener';
+    hubLink.textContent = 'View guide & leaderboards on browsergame.fun ↗';
+
     cta.onclick = async () => {
       const { locked } = await enterFullscreenAndLandscape();
       this.sync();
@@ -194,7 +201,7 @@ export class OrientationGuard {
       }
     };
 
-    card.append(badge, visual, title, desc, cta, this.statusHint);
+    card.append(badge, visual, title, desc, cta, this.statusHint, hubLink);
     this.root.appendChild(card);
     uiRoot.appendChild(this.root);
 

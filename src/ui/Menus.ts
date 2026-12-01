@@ -239,7 +239,16 @@ export class MenuView {
       `P1: ${formatKeyCode(k.left)}/${formatKeyCode(k.right)} Move • ${formatKeyCode(k.up)} Jump • ${formatKeyCode(k.down)} Crouch • ${formatKeyCode(k.dodge)} Dodge • LMB/${formatKeyCode(k.light)} Light • RMB/${formatKeyCode(k.heavy)} Heavy • ${formatKeyCode(k.down)}+RMB/${formatKeyCode(k.heavy)} Red • ${formatKeyCode(k.block)} Block/Parry • ${formatKeyCode(k.grab)} Grab • ${formatKeyCode(k.special)} Special  •  F1 Hitboxes`;
     const statLine = document.createElement('span');
     statLine.textContent = `Wins: ${stats.matchesWon}/${stats.matchesPlayed} • Parries: ${stats.totalParries} • Daily Best: ${dailyBest}`;
-    footer.append(controls, statLine);
+    const hubLink = document.createElement('a');
+    hubLink.className = 'menu-hub-link';
+    hubLink.href = 'https://browsergame.fun/games/stickman-duel/';
+    hubLink.target = '_blank';
+    hubLink.rel = 'noopener';
+    hubLink.textContent = 'Guide & Leaderboards on browsergame.fun ↗';
+    const rightMeta = document.createElement('div');
+    rightMeta.style.cssText = 'display:flex;flex-wrap:wrap;gap:12px;align-items:center;';
+    rightMeta.append(statLine, hubLink);
+    footer.append(controls, rightMeta);
 
     const body = document.createElement('div');
     body.className = 'menu-body';

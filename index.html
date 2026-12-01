@@ -46,6 +46,7 @@
       content="Play Stickman Duel free in your browser. Master parry timing, sword combos, and cinematic finishers in deterministic 60 FPS duels with friends or bots."
     />
     <meta name="twitter:image" content="https://stickmanduel.browsergame.fun/og-image.png" />
+    <meta name="twitter:image:alt" content="Stickman Duel - 2D Sword Combat Action Browser Game" />
 
     <!-- Favicon & Mobile Icons -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -64,12 +65,14 @@
       "@type": "VideoGame",
       "name": "Stickman Duel",
       "url": "https://stickmanduel.browsergame.fun/",
+      "image": "https://stickmanduel.browsergame.fun/og-image.png",
       "description": "Minimalist cinematic 2D stick-figure sword fighting duel game built with deterministic 60 Hz physics, procedural sound, online lockstep multiplayer, and boss challenges.",
       "genre": ["Action", "Fighting", "Multiplayer", "Browser Game"],
       "keywords": "stickman duel, sword fighting game, 2 player browser game, parry timing combat, boss rush, endless waves, webrtc pvp duel, free online fighting game",
       "gamePlatform": ["Web Browser", "Desktop", "Mobile"],
       "applicationCategory": "GameApplication",
       "operatingSystem": "Any",
+      "browserRequirements": "Requires modern web browser with HTML5, WebGL or Canvas, Web Audio API, and JavaScript enabled.",
       "inLanguage": "en",
       "offers": {
         "@type": "Offer",
@@ -172,8 +175,23 @@
       #ui-root input,
       #ui-root select,
       #ui-root textarea,
+      #ui-root a,
       #ui-root .interactive {
         pointer-events: auto;
+      }
+      .menu-hub-link,
+      .orientation-hub-link {
+        color: #f5c84c;
+        text-decoration: none;
+        border-bottom: 1px solid rgba(245, 200, 76, 0.45);
+        font-size: 12px;
+      }
+      .menu-hub-link:hover,
+      .menu-hub-link:focus-visible,
+      .orientation-hub-link:hover,
+      .orientation-hub-link:focus-visible {
+        color: #fff6dc;
+        border-bottom-color: #fff6dc;
       }
 
 
@@ -948,28 +966,16 @@
     </style>
   </head>
   <body>
-    <header class="sr-only">
-      <h1>Stickman Duel - Online 2D Sword Fighting Browser Game</h1>
-      <p>Play free cinematic stickman sword duels online with friends or challenge responsive AI bots in your browser.</p>
-    </header>
-
     <main id="app">
       <div id="canvas-host"></div>
       <div id="ui-root"></div>
-      <section class="sr-only" aria-label="Game Features, Modes, and Controls">
-        <h2>Game Modes</h2>
-        <ul>
-          <li><strong>Quick Play:</strong> Jump instantly into arena combat with customizable stages and difficulty levels.</li>
-          <li><strong>Online 1v1 Room Codes:</strong> Host or join real-time multiplayer sword matches with friends using peer-to-peer WebRTC lockstep netcode.</li>
-          <li><strong>Local 2-Player:</strong> Battle head-to-head on the same keyboard or with dual gamepad controllers.</li>
-          <li><strong>Boss Rush:</strong> Test your parry mastery against a gauntlet of lethal sword-wielding bosses.</li>
-          <li><strong>Endless Waves:</strong> Defeat escalating waves of stickman duelists and set high scores.</li>
-          <li><strong>Training Dojo:</strong> Hone your combos with live frame data, hitboxes, parry windows, and dummy playback.</li>
-          <li><strong>Daily Boss Fights:</strong> Daily seeded arenas and unique boss duels with persistent best scores.</li>
-        </ul>
-        <h2>Combat Controls</h2>
-        <p>A/D to move, Space to jump, C to crouch, Shift to dodge, Left Click/J for light slashes, Right Click/K for heavy slashes, C + Right Click for unblockables, Q to parry and block, U to grab, and E for specials.</p>
-      </section>
+      <noscript>
+        <section aria-label="Stickman Duel Overview">
+          <h1>Stickman Duel - Online 2D Sword Fighting Browser Game</h1>
+          <p>Play free cinematic stickman sword duels online with friends or challenge responsive AI bots in your browser. JavaScript is required to run the game.</p>
+          <p><a href="https://browsergame.fun/games/stickman-duel/">View controls &amp; leaderboards on browsergame.fun</a></p>
+        </section>
+      </noscript>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
