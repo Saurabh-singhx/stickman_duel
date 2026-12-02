@@ -963,19 +963,81 @@
       @media (prefers-reduced-motion: reduce) {
         .combat-guide, .cg-item { transition: none; }
       }
+      /* The same server-delivered content is reused by the interactive menu. */
+      .game-landing {
+        position: absolute;
+        inset: 0;
+        z-index: 20;
+        overflow-y: auto;
+        padding: 34px 48px;
+        background: #141311;
+      }
+      .game-intro { min-width: 0; max-width: 760px; }
+      .landing-title {
+        margin: 0;
+        font-size: clamp(32px, 4.2vw, 52px);
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        color: #fbf8f0;
+        line-height: 1.15;
+        text-wrap: balance;
+      }
+      .game-description { margin: 12px 0 0; max-width: 65ch; color: #e4dac7; font-size: 16px; line-height: 1.6; }
+      .game-orientation-note { margin: 8px 0 0; color: #d8c9a8; font-size: 13px; line-height: 1.5; }
+      .game-controls { max-width: 760px; padding-top: 20px; border-top: 1px solid #514737; }
+      .game-landing > .game-controls { margin-top: 32px; }
+      .game-controls h2 { margin: 0 0 8px; font-size: 18px; color: #f5ebd6; }
+      .game-controls p { margin: 0; font-size: 15px; line-height: 1.7; color: #d8c9a8; }
+      .game-controls a { display: inline-flex; align-items: center; min-height: 44px; color: #f5c84c; font-size: 14px; text-underline-offset: 4px; }
+      .game-intro p, .game-controls p { user-select: text; }
+      .game-controls a:focus-visible, .orientation-cancel:focus-visible { outline: 2px solid #f5c84c; outline-offset: 4px; }
+      .menu-overlay > * { flex-shrink: 0; }
+      .menu-overlay { scrollbar-color: #807156 #141311; background: linear-gradient(90deg, rgba(20,19,17,0.96), rgba(20,19,17,0.88)) !important; }
+      .orientation-guard { overflow-y: auto; }
+      .orientation-card { margin-block: auto; }
+      .orientation-cancel {
+        width: 100%; min-height: 44px; margin-top: 10px; padding: 10px 14px;
+        border: 1px solid #807156; border-radius: 8px; background: transparent;
+        color: #f5ebd6; font: inherit; cursor: pointer;
+      }
+      .orientation-cancel:hover { background: #393225; }
+      @media (max-width: 650px) and (orientation: portrait) {
+        .game-landing, .menu-overlay {
+          padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom)) !important;
+        }
+        .menu-header { position: relative; display: block; }
+        .landing-title { padding-right: 52px; font-size: 34px; letter-spacing: 0.04em; }
+        .menu-header .menu-fullscreen-btn { position: absolute; top: 0; right: 0; width: 44px; padding: 10px; justify-content: center; }
+        .menu-header .menu-fullscreen-btn span { display: none; }
+        .mode-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .match-selectors { flex-direction: column; }
+        .match-selectors select { min-height: 44px; }
+        .control-card { padding: 14px 12px; gap: 10px; }
+        .control-title { overflow-wrap: anywhere; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .orientation-guard.visible, .orientation-phone { animation: none; }
+      }
     </style>
   </head>
   <body>
     <main id="app">
+      <div id="game-landing" class="game-landing">
+        <header id="game-intro" class="game-intro">
+          <h1 class="landing-title">Stickman Duel</h1>
+          <p class="game-description">Free 2D sword fighting in your browser. Time your parries, counter with combos, and take on bots, daily bosses, or a friend.</p>
+          <p class="game-orientation-note">Browse in portrait. Turn sideways when you’re ready to play.</p>
+          <noscript><p class="game-description">JavaScript is required to play. You can still read the controls below.</p></noscript>
+        </header>
+        <section id="game-controls" class="game-controls" aria-labelledby="game-controls-title">
+          <h2 id="game-controls-title">How to play</h2>
+          <p><strong>Desktop:</strong> A/D to move, Space to jump, J/K to attack, Q to block or parry, and Shift to dodge. <strong>Mobile:</strong> play in landscape with the movement stick and combat buttons.</p>
+          <a href="https://browsergame.fun/games/stickman-duel/">Full guide &amp; leaderboards</a>
+        </section>
+      </div>
       <div id="canvas-host"></div>
       <div id="ui-root"></div>
-      <noscript>
-        <section aria-label="Stickman Duel Overview">
-          <h1>Stickman Duel - Online 2D Sword Fighting Browser Game</h1>
-          <p>Play free cinematic stickman sword duels online with friends or challenge responsive AI bots in your browser. JavaScript is required to run the game.</p>
-          <p><a href="https://browsergame.fun/games/stickman-duel/">View controls &amp; leaderboards on browsergame.fun</a></p>
-        </section>
-      </noscript>
+
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

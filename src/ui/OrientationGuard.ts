@@ -98,6 +98,10 @@ export class OrientationGuard {
   private readonly onPortraitChange: (portrait: boolean) => void;
   private readonly onFullscreenChange?: (active: boolean) => void;
   private currentlyPortrait = false;
+  private enabled = false;
+  private pendingPlay: (() => void) | null = null;
+  private previousFocus: HTMLElement | null = null;
+  private readonly onCancel: () => void;
   private readonly handleViewportChange: () => void;
   private readonly handleFsChange: () => void;
 
@@ -105,10 +109,12 @@ export class OrientationGuard {
     uiRoot: HTMLElement,
     options: {
       onPortraitChange: (portrait: boolean) => void;
+      onCancel: () => void;
       onFullscreenChange?: (active: boolean) => void;
     },
   ) {
     this.onPortraitChange = options.onPortraitChange;
+    this.onCancel = options.onCancel;
     this.onFullscreenChange = options.onFullscreenChange;
 
     this.root = document.createElement('div');
@@ -201,7 +207,31 @@ export class OrientationGuard {
       }
     };
 
-    card.append(badge, visual, title, desc, cta, this.statusHint, hubLink);
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'orientation-cancel';
+    cancel.dataset.testid = 'btn-cancel-landscape';
+    cancel.textContent = 'Back to menu';
+    cancel.onclick = () => this.onCancel();
+    this.root.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        this.onCancel();
+      }
+      if (event.key === 'Tab') {
+        const first = cta;
+        const last = hubLink;
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    });
+    card.append(badge, visual, title, desc, cta, cancel, this.statusHint, hubLink);
     this.root.appendChild(card);
     uiRoot.appendChild(this.root);
 
@@ -220,12 +250,26 @@ export class OrientationGuard {
     this.sync();
   }
 
+  /** Wait for landscape only after a play action, retaining the selected mode/level. */
+  public requestPlay(action: () => void): boolean {
+    if (!isMobilePortrait()) return false;
+    this.pendingPlay = action;
+    this.setEnabled(true);
+    return true;
+  }
+
+  public setEnabled(enabled: boolean): void {
+    this.enabled = enabled;
+    if (!enabled) this.pendingPlay = null;
+    this.sync();
+  }
+
   public isPortraitBlocked(): boolean {
     return this.currentlyPortrait;
   }
 
   public sync(): void {
-    const portrait = isMobilePortrait();
+    const portrait = this.enabled && isMobilePortrait();
     const changed = portrait !== this.currentlyPortrait;
     this.currentlyPortrait = portrait;
     this.root.classList.toggle('visible', portrait);
@@ -236,6 +280,17 @@ export class OrientationGuard {
     }
     if (changed) {
       this.onPortraitChange(portrait);
+      if (portrait) {
+        this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        this.root.querySelector<HTMLButtonElement>('[data-testid="btn-enter-landscape"]')?.focus();
+      } else if (this.previousFocus?.isConnected) {
+        this.previousFocus.focus();
+      }
+    }
+    if (!portrait && this.pendingPlay) {
+      const play = this.pendingPlay;
+      this.pendingPlay = null;
+      play();
     }
   }
 

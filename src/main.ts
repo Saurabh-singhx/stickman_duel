@@ -224,6 +224,7 @@ async function bootstrap(): Promise<void> {
     customPreviewState = null;
     paused = false;
     resultsShown = false;
+    orientationGuard?.setEnabled(true);
     matchStartMs = performance.now();
     frameStep.enabled = false;
     lastEventFrame = -1;
@@ -272,6 +273,7 @@ async function bootstrap(): Promise<void> {
     setCombatCapture(false);
     mode?.dispose();
     mode = null;
+    orientationGuard?.setEnabled(false);
     customPreviewState = null;
     paused = false;
     resultsShown = false;
@@ -282,6 +284,7 @@ async function bootstrap(): Promise<void> {
     pauseView.setVisible(false);
     resultsView.hide();
     menus.setVisible(true);
+    uiRoot.querySelector<HTMLButtonElement>('[data-testid="btn-play"]')?.focus();
     renderIdleBackdrop();
   };
 
@@ -298,7 +301,10 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
-    if (action.type !== 'OPEN_SETTINGS' && isMobileTouchDevice()) {
+    const startsGame = action.type !== 'OPEN_SETTINGS' && action.type !== 'OPEN_COMMUNITY';
+    if (startsGame && orientationGuard?.requestPlay(() => handleMenuAction(action))) return;
+
+    if (startsGame && isMobileTouchDevice()) {
       void enterFullscreenAndLandscape();
     }
 
@@ -536,6 +542,7 @@ async function bootstrap(): Promise<void> {
     }
   };
   orientationGuard = new OrientationGuard(uiRoot, {
+    onCancel: returnToMenu,
     onPortraitChange: (portrait) => {
       if (portrait && mode && !paused && !resultsShown) {
         paused = true;

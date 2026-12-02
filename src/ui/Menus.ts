@@ -2,7 +2,7 @@ import { normalizeRoomCode } from '../net/Rooms';
 import { CHARACTERS } from '../data/characters';
 import type { DifficultyId } from '../data/enemies';
 import { STAGES, STAGE_LIST, type StageId } from '../data/stages';
-import { getDailyChallenge, loadProgress, claimDailyInvitation, DAILY_BOSSES, type DailyBossId } from '../systems/Progress';
+import { getDailyChallenge, loadProgress, DAILY_BOSSES, type DailyBossId } from '../systems/Progress';
 import { loadSettings } from '../systems/Settings';
 import { loadStats } from '../systems/Stats';
 import { formatKeyCode } from './CombatGuide';
@@ -32,7 +32,9 @@ export class MenuView {
   private readonly root: HTMLDivElement;
   private selectedStage: StageId = 'beige_plain';
   private selectedBoss: DailyBossId = 'vesper';
-  private dailyExpanded = claimDailyInvitation();
+  private dailyExpanded = false;
+  private readonly intro = document.getElementById('game-intro');
+  private readonly controls = document.getElementById('game-controls');
   private invitationDay = getDailyChallenge().dateKey;
   private selectedDiff: DifficultyId = 'normal';
   private readonly onAction: (action: MenuAction) => void;
@@ -56,7 +58,7 @@ export class MenuView {
       const today = getDailyChallenge().dateKey;
       if (today !== this.invitationDay) {
         this.invitationDay = today;
-        this.dailyExpanded = claimDailyInvitation();
+        this.dailyExpanded = false;
       }
       this.render();
     }
@@ -73,16 +75,7 @@ export class MenuView {
     // Header
     const header = document.createElement('div');
     header.className = 'menu-header';
-    const titleWrap = document.createElement('div');
-    const title = document.createElement('h1');
-    title.textContent = 'Stickman Duel';
-    title.style.cssText =
-      'font-size:52px;font-weight:900;letter-spacing:10px;color:#fbf8f0;text-shadow:0 0 28px rgba(255,213,90,0.45);';
-    const sub = document.createElement('div');
-    sub.textContent = 'TIMING • PARRY • COUNTER • EXECUTE';
-    sub.style.cssText = 'font-size:12px;letter-spacing:4px;color:#d8c9a8;margin-top:4px;';
-    titleWrap.append(title, sub);
-
+    const titleWrap = this.intro ?? document.createElement('div');
     const fsBtn = document.createElement('button');
     fsBtn.type = 'button';
     fsBtn.className = 'menu-fullscreen-btn';
@@ -351,7 +344,10 @@ export class MenuView {
     onlineTitle.className = 'menu-section-title';
     col.insertBefore(onlineTitle, netRow);
     body.append(col, feature);
-    this.root.append(header, body, footer);
+    this.root.append(header, body);
+    if (this.controls) this.root.appendChild(this.controls);
+    this.root.appendChild(footer);
+    document.getElementById('game-landing')?.remove();
   }
 
   private makeBtn(label: string, primary: boolean): HTMLButtonElement {

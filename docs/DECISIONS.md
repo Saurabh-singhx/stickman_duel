@@ -29,3 +29,11 @@ Every non-obvious decision made during the autonomous build of Stickman Duel is 
 ## 7. Procedural Web Audio with Dedicated Audio RNG
 - **Decision:** Audio synthesis (`src/audio/Synth.ts`) maintains its own LCG PRNG for 3–5% pitch variation and 0–8ms timing jitter, completely separate from `GameState.rngState`.
 - **Why:** Keeps sound organic (never playing identical consecutive transients) without ever perturbing simulation determinism.
+
+
+## Portrait browsing and visible HTML — December 2, 2026
+- Keep the existing title menu usable in portrait. Require landscape only after a play action; remember the chosen mode/level, start it after rotation, and provide a Back to menu action that cancels the pending launch.
+- Render the game title, summary, controls, and guide link in `index.html`, then move the same DOM elements into the interactive menu. Content remains visible without JavaScript and the menu retains a single H1 when revisited.
+- Preserve gameplay orientation protection: rotating during play pauses the game. Returning to the title menu disables the guard.
+- Verify portrait, landscape, desktop, narrow 320px layouts, and JavaScript-disabled content in Chromium. Google indexing and physical-device fullscreen behavior are not guaranteed by these checks.
+- Keep Quick Play visible on first visit; daily bosses remain available through the existing Daily Boss Fights control.

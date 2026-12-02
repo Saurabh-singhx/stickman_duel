@@ -210,3 +210,34 @@ test.describe('Stickman Duel Headless E2E & Visual Verification', () => {
 
   });
 });
+
+
+test('portrait menu remains readable and play waits for landscape', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('https://api.browsergame.fun/**', (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ player: { id: 'test-player', handle: 'Test fighter' }, sessionId: 'test-run' }),
+  }));
+  await page.goto('/');
+  await expect(page.locator('#game-intro')).toBeVisible();
+  await expect(page.locator('#game-controls')).toBeVisible();
+  await expect(page.locator('h1')).toHaveCount(1);
+  await expect(page.locator('.orientation-guard')).toBeHidden();
+  await page.getByTestId('btn-play').click();
+  await expect(page.locator('.orientation-guard')).toBeVisible();
+  await page.getByTestId('btn-cancel-landscape').click();
+  await expect(page.locator('.orientation-guard')).toBeHidden();
+  await expect(page.locator('h1')).toHaveCount(1);
+  await page.getByTestId('btn-play').click();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(page.locator('.orientation-guard')).toBeHidden();
+  await expect(page.locator('.menu-overlay')).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('.orientation-guard')).toBeVisible();
+  await page.getByTestId('btn-cancel-landscape').click();
+  await expect(page.locator('.orientation-guard')).toBeHidden();
+  await expect(page.getByTestId('btn-play')).toBeVisible();
+  expect(errors).toEqual([]);
+});
