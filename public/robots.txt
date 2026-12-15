@@ -1,6 +1,3 @@
 # https://www.robotstxt.org/robotstxt.html
 User-agent: *
 Allow: /
-
-# Sitemaps
-Sitemap: https://stickmanduel.browsergame.fun/sitemap.xml

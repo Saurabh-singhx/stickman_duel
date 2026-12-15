@@ -6,7 +6,7 @@
 
 - [Play Stickman Duel](https://stickmanduel.browsergame.fun/): Launch the browser game directly with no download or sign-up required.
 - [Web App Manifest](https://stickmanduel.browsergame.fun/manifest.webmanifest): Progressive web app metadata, icons, and display configuration.
-- [Sitemap](https://stickmanduel.browsergame.fun/sitemap.xml): Canonical URL index for crawlers.
+- [Game Guide & Leaderboard](https://browsergame.fun/games/stickman-duel/): Canonical guide, controls, comments, and global leaderboard on browsergame.fun.
 - [Agentic Resource Discovery](https://stickmanduel.browsergame.fun/.well-known/ard.json): ARD manifest for agentic resource discovery.
 
 ## Game Modes
