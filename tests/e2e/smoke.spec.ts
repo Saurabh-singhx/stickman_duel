@@ -8,8 +8,6 @@ test.describe('Stickman Duel Headless E2E & Visual Verification', () => {
     page.on('pageerror', (err) => errors.push(err.message));
 
     await page.goto('/');
-    await page.waitForSelector('[data-testid="btn-open-game"]');
-    await page.click('[data-testid="btn-open-game"]');
     await page.waitForSelector('[data-testid="btn-play"]');
     await page.waitForFunction(() => Boolean(window.__DUSKBLADE__));
     await page.waitForTimeout(350);
@@ -166,7 +164,6 @@ test.describe('Stickman Duel Headless E2E & Visual Verification', () => {
     await tab1.goto('/');
     await tab2.goto('/');
     for (const tab of [tab1, tab2]) {
-      await tab.getByTestId('btn-open-game').click();
       await tab.getByTestId('btn-dismiss-daily').click();
     }
     await tab1.waitForSelector('[data-testid="btn-host-room"]');
@@ -225,10 +222,6 @@ test('portrait menu remains readable and play waits for landscape', async ({ pag
     body: JSON.stringify({ player: { id: 'test-player', handle: 'Test fighter' }, sessionId: 'test-run' }),
   }));
   await page.goto('/');
-  await expect(page.locator('#site-showcase')).toBeVisible();
-  await expect(page.locator('h1')).toHaveCount(1);
-  await expect(page.locator('.orientation-guard')).toBeHidden();
-  await page.getByTestId('btn-open-game').click();
   await expect(page.locator('#game-intro')).toBeVisible();
   await expect(page.locator('#game-controls')).toBeVisible();
   await expect(page.locator('h1')).toHaveCount(1);

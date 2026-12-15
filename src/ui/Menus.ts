@@ -22,8 +22,7 @@ export type MenuAction =
   | { readonly type: 'IMPORT_REPLAY'; readonly code: string }
   | { readonly type: 'OPEN_SETTINGS' }
   | { readonly type: 'OPEN_COMMUNITY' }
-  | { readonly type: 'TOGGLE_FULLSCREEN' }
-  | { readonly type: 'BACK_TO_SITE' };
+  | { readonly type: 'TOGGLE_FULLSCREEN' };
 
 /**
  * Minimalist cinematic main menu featuring a single prominent PLAY CTA,
@@ -79,13 +78,6 @@ export class MenuView {
     const titleWrap = this.intro ?? document.createElement('div');
     const headerActions = document.createElement('div');
     headerActions.style.cssText = 'display:flex;gap:8px;align-items:center;flex-shrink:0;';
-    const backSiteBtn = document.createElement('button');
-    backSiteBtn.type = 'button';
-    backSiteBtn.className = 'menu-fullscreen-btn back-site-btn';
-    backSiteBtn.dataset.testid = 'btn-back-site';
-    backSiteBtn.textContent = '← Game Page';
-    backSiteBtn.onclick = () => this.onAction({ type: 'BACK_TO_SITE' });
-
     const fsBtn = document.createElement('button');
     fsBtn.type = 'button';
     fsBtn.className = 'menu-fullscreen-btn';
@@ -95,7 +87,7 @@ export class MenuView {
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg><span>Fullscreen</span>';
     fsBtn.onclick = () => this.onAction({ type: 'TOGGLE_FULLSCREEN' });
 
-    headerActions.append(backSiteBtn, fsBtn);
+    headerActions.append(fsBtn);
     header.append(titleWrap, headerActions);
 
     // Main controls column

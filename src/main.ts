@@ -72,55 +72,7 @@ declare global {
   }
 }
 
-function initHeroVideoWebVitals(): void {
-  const video = document.querySelector<HTMLVideoElement>('#site-showcase video');
-  if (!video) return;
-  const reducedMotion =
-    typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const saveData = Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
-  if (reducedMotion || saveData) {
-    video.autoplay = false;
-    video.pause();
-    return;
-  }
-  let userPaused = false;
-  let autoPausing = false;
-  let inView = true;
-  const syncPlayback = () => {
-    const onSite = document.body.dataset.view === 'site';
-    if (!onSite || !inView || document.hidden) {
-      if (!video.paused) {
-        autoPausing = true;
-        video.pause();
-        autoPausing = false;
-      }
-    } else if (!userPaused && video.paused) {
-      void video.play().catch(() => {});
-    }
-  };
-  video.addEventListener('pause', () => {
-    if (!autoPausing && document.body.dataset.view === 'site' && inView && !document.hidden) userPaused = true;
-  });
-  video.addEventListener('play', () => {
-    userPaused = false;
-  });
-  if (typeof IntersectionObserver === 'function') {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        inView = entries[0]?.isIntersecting ?? true;
-        syncPlayback();
-      },
-      { threshold: 0.15 },
-    );
-    observer.observe(video);
-  }
-  new MutationObserver(syncPlayback).observe(document.body, { attributes: true, attributeFilter: ['data-view'] });
-  document.addEventListener('visibilitychange', syncPlayback);
-  syncPlayback();
-}
-
 async function bootstrap(): Promise<void> {
-  initHeroVideoWebVitals();
   const canvasHost = document.getElementById('canvas-host');
   const uiRoot = document.getElementById('ui-root');
   if (!canvasHost || !uiRoot) return;
@@ -348,11 +300,6 @@ async function bootstrap(): Promise<void> {
       } else {
         void enterFullscreenAndLandscape();
       }
-      return;
-    }
-
-    if (action.type === 'BACK_TO_SITE') {
-      closeGameMenu();
       return;
     }
 
@@ -666,40 +613,15 @@ async function bootstrap(): Promise<void> {
   const isLabMode = import.meta.env.DEV && (urlParams.get('lab') === '1' || urlParams.get('lab') === 'true');
   const labHideUi = urlParams.get('hideUi') === '1';
   const inviteRoom = getInviteRoomFromUrl();
-  let gameOpened = isEmbedMode || isLabMode || Boolean(inviteRoom);
   if (isEmbedMode) {
     document.body.dataset.embed = 'true';
   }
 
-  const syncBodyView = (inGame: boolean) => {
-    const view = isEmbedMode || isLabMode || gameOpened || inGame ? 'game' : 'site';
-    document.body.dataset.view = view;
-    if (view === 'game') {
-      window.scrollTo(0, 0);
-    }
+  const syncBodyView = (_inGame: boolean) => {
+    document.body.dataset.view = 'game';
     renderer?.app.resize();
   };
   syncBodyView(false);
-
-  const openGameMenu = () => {
-    gameOpened = true;
-    syncBodyView(false);
-    menus.setVisible(true);
-    if (!mode && !customPreviewState && !animationLab && !(orientationGuard?.isPortraitBlocked() ?? false)) {
-      void ensureRenderer().then(() => renderIdleBackdrop());
-    }
-    uiRoot.querySelector<HTMLButtonElement>('[data-testid="btn-play"]')?.focus();
-  };
-
-  const closeGameMenu = () => {
-    if (isEmbedMode) return;
-    gameOpened = false;
-    syncBodyView(false);
-  };
-
-  document.querySelectorAll<HTMLElement>('[data-open-game]').forEach((btn) => {
-    btn.addEventListener('click', openGameMenu);
-  });
 
   const ensureLab = async (): Promise<void> => {
     if (!import.meta.env.DEV || animationLab) return;
@@ -1058,7 +980,7 @@ async function bootstrap(): Promise<void> {
     await ensureLab();
   } else if (inviteRoom) {
     handleMenuAction({ type: 'JOIN_ROOM', code: inviteRoom });
-  } else if (isEmbedMode && !(orientationGuard?.isPortraitBlocked() ?? false)) {
+  } else if (!(orientationGuard?.isPortraitBlocked() ?? false)) {
     // Yield first paint for MenuView before initializing PixiJS WebGL & rendering static backdrop once.
     requestAnimationFrame(() => {
       setTimeout(() => {
