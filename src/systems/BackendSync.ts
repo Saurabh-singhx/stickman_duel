@@ -34,7 +34,8 @@ export class BackendSync {
     this.activeSessionId = null;
     this.activeModeKey = modeKey;
     try {
-      await this.ensureSession();
+      const player = await this.ensureSession();
+      if (!player) return;
       const res = await bgClient.startRun('stickman_duel', modeKey);
       if (this.activeModeKey === modeKey) {
         this.activeSessionId = res.sessionId;

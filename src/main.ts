@@ -976,10 +976,13 @@ async function bootstrap(): Promise<void> {
   }
 
   // Auto-join invite link (?room=ABC123) if present in URL
+  const shouldAutoplay = urlParams.get('autoplay') === '1';
   if (isLabMode) {
     await ensureLab();
   } else if (inviteRoom) {
     handleMenuAction({ type: 'JOIN_ROOM', code: inviteRoom });
+  } else if (shouldAutoplay && !(orientationGuard?.isPortraitBlocked() ?? false)) {
+    handleMenuAction({ type: 'QUICK_PLAY', stageId: 'beige_plain', difficulty: 'normal' });
   } else if (!(orientationGuard?.isPortraitBlocked() ?? false)) {
     // Yield first paint for MenuView before initializing PixiJS WebGL & rendering static backdrop once.
     requestAnimationFrame(() => {
